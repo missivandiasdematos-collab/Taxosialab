@@ -36,8 +36,9 @@ npm run build    # typecheck + build em dist/
 
 ## Deploy
 
-Publicado na Vercel como projeto `taxosialab`. Para atualizar, rode `npm run build` e faça um novo
-deploy (ou conecte o repositório ao Vercel para deploys automáticos).
+**Produção (Vercel): https://taxosialab.vercel.app** · projeto `taxosialab` (framework Vite,
+deploy automático via Git a partir deste repositório). Para atualizar, faça `git push` — ou
+conecte a branch `main` no Vercel como branch de produção.
 
 ---
 
