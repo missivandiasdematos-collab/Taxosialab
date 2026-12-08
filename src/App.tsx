@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { Zap } from "lucide-react";
 import { Header, BrandMark } from "./components/Header";
 import { Sidebar } from "./components/Sidebar";
@@ -7,6 +8,8 @@ import { VerdictCard } from "./components/VerdictCard";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { SettingsDrawer } from "./components/SettingsDrawer";
 import { ToastHost, type Toast } from "./components/ToastHost";
+import { PipPanel, type PipSnapshot } from "./components/PipPanel";
+import { getDocumentPip, openPipWindow, openVideoPip, supportsVideoPip } from "./lib/pip";
 import {
   ASSETS,
   PIPELINE_STEPS,
@@ -64,6 +67,7 @@ export function App() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
   const [splashGone, setSplashGone] = useState(false);
+  const pipRef = useRef<{ win: Window; root: Root } | null>(null);
 
   const activeAsset = ASSETS.find((a) => a.id === activeAssetId) ?? ASSETS[0];
 
@@ -107,6 +111,16 @@ export function App() {
     },
     [],
   );
+
+  /* anexa o stream ao <video> DEPOIS de o painel renderizar (bugfix) */
+  useEffect(() => {
+    const video = videoRef.current;
+    const stream = streamRef.current;
+    if (visionActive && video && stream) {
+      video.srcObject = stream;
+      void video.play().catch(() => undefined);
+    }
+  }, [visionActive]);
 
   const acceptBlob = useCallback(
     async (blob: File | Blob, name: string) => {
@@ -154,18 +168,27 @@ export function App() {
       stopVision();
       return;
     }
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      pushToast(
+        "Seu navegador não suporta compartilhamento de tela. Use Chrome ou Edge em HTTPS.",
+        "error",
+      );
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        void videoRef.current.play().catch(() => undefined);
-      }
       stream.getVideoTracks()[0]?.addEventListener("ended", () => stopVision());
       setVisionActive(true);
       pushToast("Modo Vision ativo. Compartilhe a tela da corretora.", "info");
-    } catch {
-      pushToast("Modo Vision indisponível ou negado pelo navegador.", "error");
+    } catch (err) {
+      const denied = err instanceof DOMException && err.name === "NotAllowedError";
+      pushToast(
+        denied
+          ? "Compartilhamento de tela cancelado. Tente novamente e escolha uma tela/janela."
+          : "Não foi possível iniciar o compartilhamento de tela neste navegador.",
+        "error",
+      );
     }
   }, [visionActive, stopVision, pushToast]);
 
@@ -185,6 +208,83 @@ export function App() {
       if (blob) void acceptBlob(blob, "captura-vision.png");
     }, "image/png");
   }, [acceptBlob, pushToast]);
+
+  /* ---------- Modo PIP (janela flutuante) ---------- */
+
+  const closePip = useCallback(() => {
+    pipRef.current?.win.close();
+  }, []);
+
+  const renderPipContent = useCallback(() => {
+    const state = pipRef.current;
+    if (!state) return;
+    const snapshot: PipSnapshot = {
+      stream: streamRef.current,
+      imageUrl: imageData?.url ?? null,
+      assetName: activeAsset.name,
+      statusLabel:
+        stage === "analyzing"
+          ? "ANALISANDO"
+          : stage === "done"
+            ? result?.approved
+              ? "CAPTURA APROVADA"
+              : "CAPTURA REPROVADA"
+            : stage === "ready"
+              ? "PRÉ-ANÁLISE PRONTA"
+              : "SISTEMA PRONTO",
+      quality: imageData?.metrics.quality ?? null,
+      approved: result?.approved ?? null,
+    };
+    state.root.render(
+      <PipPanel snapshot={snapshot} onCapture={captureFrame} onClose={closePip} />,
+    );
+  }, [activeAsset, stage, result, imageData, captureFrame, closePip]);
+
+  const openPip = useCallback(async () => {
+    if (pipRef.current) {
+      pipRef.current.win.focus();
+      return;
+    }
+
+    const api = getDocumentPip();
+    if (!api) {
+      // Fallback: PiP nativo do vídeo (Safari/Firefox) quando houver transmissão ativa
+      const video = videoRef.current;
+      if (supportsVideoPip(video) && (video as HTMLVideoElement | null)?.srcObject) {
+        try {
+          await openVideoPip(video as HTMLVideoElement);
+          pushToast("Modo PIP de vídeo ativo — a captura fica flutuando.", "info");
+        } catch {
+          pushToast("Não foi possível abrir o modo PIP.", "error");
+        }
+      } else {
+        pushToast(
+          "Modo PIP não é suportado neste navegador. Use Chrome ou Edge para a janela flutuante.",
+          "error",
+        );
+      }
+      return;
+    }
+
+    try {
+      const { win, container } = await openPipWindow(380, 600);
+      const root = createRoot(container);
+      pipRef.current = { win, root };
+      win.addEventListener("pagehide", () => {
+        root.unmount();
+        pipRef.current = null;
+      });
+      renderPipContent();
+      pushToast("Modo PIP ativo — a janela fica flutuando sobre as outras.", "info");
+    } catch {
+      pushToast("Não foi possível abrir o modo PIP.", "error");
+    }
+  }, [pushToast, renderPipContent]);
+
+  /* mantém o conteúdo do PIP em sincronia com o estado do app */
+  useEffect(() => {
+    renderPipContent();
+  });
 
   const runAnalysis = useCallback(() => {
     if (!imageData || stage !== "ready") return;
@@ -255,6 +355,7 @@ export function App() {
         busy={stage === "analyzing"}
         onOpenSettings={() => setSettingsOpen(true)}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
+        onOpenPip={() => void openPip()}
       />
 
       <div className={sidebarOpen ? "layout sidebar-open" : "layout"}>
@@ -305,6 +406,7 @@ export function App() {
             onReset={resetStage}
             onVisionToggle={() => void toggleVision()}
             onCaptureFrame={captureFrame}
+            onOpenPip={() => void openPip()}
           />
 
           {stage === "done" && result && <VerdictCard record={result} />}

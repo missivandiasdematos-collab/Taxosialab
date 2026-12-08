@@ -10,6 +10,9 @@ qualidade da imagem e roda uma pré-análise completa — **sem fabricar sinais 
 - **Upload por arrastar-e-soltar** de prints (PNG, JPG ou WEBP, até 15 MB) com validação real de
   tipo, peso, resolução, proporção, nitidez e contraste.
 - **Modo Vision**: captura de tela via `getDisplayMedia` com captura de quadro.
+- **Modo PIP (Picture-in-Picture)**: janela flutuante sempre visível sobre as outras janelas, com
+  a captura ao vivo (ou o print), status, qualidade e botão de captura — via Document PiP
+  (Chrome/Edge) com fallback para PiP nativo de vídeo.
 - **Pipeline de pré-análise**: validação → identificação do gráfico → timeframe → padrões →
   suportes → confluências → decisão.
 - **Veredito honesto**: qualidade/confiança da captura, checklist e sinal `NÃO FAZER NADA` —

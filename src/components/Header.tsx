@@ -1,4 +1,4 @@
-import { Menu, Settings2 } from "lucide-react";
+import { Menu, PictureInPicture2, Settings2 } from "lucide-react";
 
 export function BrandMark({ size = 34 }: { size?: number }) {
   return (
@@ -20,9 +20,10 @@ interface HeaderProps {
   busy: boolean;
   onOpenSettings: () => void;
   onToggleSidebar: () => void;
+  onOpenPip: () => void;
 }
 
-export function Header({ busy, onOpenSettings, onToggleSidebar }: HeaderProps) {
+export function Header({ busy, onOpenSettings, onToggleSidebar, onOpenPip }: HeaderProps) {
   return (
     <header className="topbar">
       <div className="topbar-inner">
@@ -45,6 +46,9 @@ export function Header({ busy, onOpenSettings, onToggleSidebar }: HeaderProps) {
             <span className="pill-dot" />
             {busy ? "ANALISANDO" : "SISTEMA PRONTO"}
           </span>
+          <button className="icon-btn" onClick={onOpenPip} aria-label="Modo PIP (janela flutuante)">
+            <PictureInPicture2 size={20} />
+          </button>
           <button className="icon-btn" onClick={onOpenSettings} aria-label="Configurações">
             <Settings2 size={20} />
           </button>

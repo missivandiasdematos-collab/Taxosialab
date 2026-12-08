@@ -1,5 +1,5 @@
 import { ChangeEvent, DragEvent, RefObject, useRef, useState } from "react";
-import { Camera, Eye, RotateCcw, Sparkles, Square, UploadCloud, X } from "lucide-react";
+import { Camera, Eye, PictureInPicture2, RotateCcw, Sparkles, Square, UploadCloud, X } from "lucide-react";
 import { PIPELINE_STEPS } from "../lib/analysis";
 
 export type Stage = "idle" | "ready" | "analyzing" | "done";
@@ -25,6 +25,7 @@ interface WorkspaceProps {
   onReset: () => void;
   onVisionToggle: () => void;
   onCaptureFrame: () => void;
+  onOpenPip: () => void;
 }
 
 function formatBytes(bytes: number) {
@@ -46,6 +47,7 @@ export function Workspace({
   onReset,
   onVisionToggle,
   onCaptureFrame,
+  onOpenPip,
 }: WorkspaceProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -76,6 +78,10 @@ export function Workspace({
             <button className="btn btn-primary" onClick={onCaptureFrame}>
               <Camera size={16} />
               Capturar quadro
+            </button>
+            <button className="btn btn-ghost" onClick={onOpenPip}>
+              <PictureInPicture2 size={16} />
+              Modo PIP
             </button>
             <button className="btn btn-ghost" onClick={onVisionToggle}>
               <Square size={16} />
@@ -165,6 +171,10 @@ export function Workspace({
               <button className="btn btn-primary" onClick={onAnalyze}>
                 <Sparkles size={16} />
                 Iniciar pré-análise
+              </button>
+              <button className="btn btn-ghost" onClick={onOpenPip}>
+                <PictureInPicture2 size={16} />
+                Modo PIP
               </button>
               <button className="btn btn-ghost" onClick={onReset}>
                 <RotateCcw size={16} />
