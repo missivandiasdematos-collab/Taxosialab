@@ -1761,6 +1761,180 @@ img {
   font-size: 12.5px;
 }
 
+/* ---------- relatório operacional (método Jarvis) ---------- */
+
+.verdict-badges {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.badge-venda {
+  color: var(--red);
+  border-color: rgba(251, 113, 133, 0.45);
+  background: rgba(251, 113, 133, 0.1);
+  box-shadow: 0 0 18px rgba(251, 113, 133, 0.18);
+}
+
+.badge-wait {
+  color: var(--amber);
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.1);
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.18);
+}
+
+.report-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.report-row {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.report-label {
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--purple-3);
+  padding-top: 2px;
+}
+
+.report-value {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.report-value strong {
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.report-value span {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.note-block {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  padding: 12px 15px;
+}
+
+.note-up {
+  border-color: rgba(74, 222, 128, 0.32);
+  background: rgba(74, 222, 128, 0.06);
+}
+
+.note-down {
+  border-color: rgba(251, 113, 133, 0.32);
+  background: rgba(251, 113, 133, 0.06);
+}
+
+.note-learn {
+  border-color: rgba(192, 132, 252, 0.35);
+  background: rgba(168, 85, 247, 0.08);
+}
+
+.note-title {
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  margin-bottom: 8px;
+}
+
+.note-up .note-title {
+  color: var(--green);
+}
+.note-down .note-title {
+  color: var(--red);
+}
+.note-learn .note-title {
+  color: var(--purple-3);
+}
+
+.verdict-final {
+  border-color: rgba(192, 132, 252, 0.4);
+  background: rgba(168, 85, 247, 0.09);
+}
+
+/* ---------- feedback / evolução ---------- */
+
+.feedback-box {
+  border: 1px dashed var(--line-bright);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.feedback-box .btn-row {
+  margin-top: 0;
+}
+
+.feedback-done {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.textarea,
+.input {
+  width: 100%;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: rgba(12, 5, 24, 0.7);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 10px 12px;
+  resize: vertical;
+}
+
+.textarea:focus,
+.input:focus {
+  outline: none;
+  border-color: var(--line-bright);
+  box-shadow: var(--glow-sm);
+}
+
+.rule-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px 110px;
+  gap: 8px;
+}
+
+.hist-badge.venda {
+  color: var(--red);
+  border-color: rgba(251, 113, 133, 0.4);
+  background: rgba(251, 113, 133, 0.08);
+}
+
+.hist-badge.wait {
+  color: var(--amber);
+  border-color: rgba(251, 191, 36, 0.4);
+  background: rgba(251, 191, 36, 0.08);
+}
+
+.rules-box {
+  margin-top: 12px;
+  border-top: 1px dashed var(--line);
+  padding-top: 10px;
+}
+
 /* ---------- responsivo ---------- */
 
 @media (max-width: 1180px) {
@@ -1857,5 +2031,14 @@ img {
 
   .footer-note {
     text-align: left;
+  }
+
+  .report-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .rule-row {
+    grid-template-columns: 1fr;
   }
 }

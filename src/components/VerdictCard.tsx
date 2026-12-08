@@ -1,5 +1,7 @@
-import { AlertTriangle, Check, ShieldCheck, X } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, BookOpen, Check, ShieldCheck, TrendingDown, TrendingUp, X } from "lucide-react";
 import type { AnalysisRecord } from "../lib/analysis";
+import type { JarvisReport, Sinal } from "../lib/engine";
 
 function Meter({ label, value }: { label: string; value: number }) {
   return (
@@ -15,53 +17,245 @@ function Meter({ label, value }: { label: string; value: number }) {
   );
 }
 
-export function VerdictCard({ record }: { record: AnalysisRecord }) {
+function sinalClass(sinal: Sinal) {
+  if (sinal === "COMPRA") return "badge badge-approved";
+  if (sinal === "VENDA") return "badge badge-venda";
+  return "badge badge-wait";
+}
+
+function sinalIcon(sinal: Sinal) {
+  if (sinal === "COMPRA") return <TrendingUp size={16} />;
+  if (sinal === "VENDA") return <TrendingDown size={16} />;
+  return <AlertTriangle size={16} />;
+}
+
+interface FeedbackFormProps {
+  disabled: boolean;
+  onFeedback: (f: {
+    outcome: "WIN" | "LOSS";
+    note: string;
+    rule?: { text: string; trigger: "compra" | "venda" | "qualquer"; delta: number };
+  }) => void;
+}
+
+function FeedbackForm({ disabled, onFeedback }: FeedbackFormProps) {
+  const [outcome, setOutcome] = useState<"WIN" | "LOSS">("WIN");
+  const [note, setNote] = useState("");
+  const [makeRule, setMakeRule] = useState(false);
+  const [ruleText, setRuleText] = useState("");
+  const [trigger, setTrigger] = useState<"compra" | "venda" | "qualquer">("qualquer");
+  const [delta, setDelta] = useState(4);
+
+  return (
+    <div className="feedback-box">
+      <div className="side-card-title">
+        <BookOpen size={14} />
+        Evolução (Cap. 8) — o que realmente aconteceu?
+      </div>
+      {disabled ? (
+        <p className="feedback-done">Resultado registrado. Obrigado — o laboratório evolui com cada operação.</p>
+      ) : (
+        <>
+          <div className="btn-row">
+            <button
+              className={outcome === "WIN" ? "btn btn-primary btn-small" : "btn btn-ghost btn-small"}
+              onClick={() => setOutcome("WIN")}
+            >
+              <Check size={14} /> WIN
+            </button>
+            <button
+              className={outcome === "LOSS" ? "btn btn-primary btn-small" : "btn btn-ghost btn-small"}
+              onClick={() => setOutcome("LOSS")}
+            >
+              <X size={14} /> LOSS
+            </button>
+          </div>
+          <textarea
+            className="textarea"
+            placeholder="O que eu vi? O que aconteceu? O que foi subestimado/superestimado?"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={2}
+          />
+          <label className="switch-row">
+            <span>Isso merece virar regra?</span>
+            <input
+              type="checkbox"
+              className="switch"
+              checked={makeRule}
+              onChange={(e) => setMakeRule(e.target.checked)}
+            />
+          </label>
+          {makeRule && (
+            <div className="rule-row">
+              <input
+                className="input"
+                placeholder="Ex.: não entrar após 3 candles de expansão"
+                value={ruleText}
+                onChange={(e) => setRuleText(e.target.value)}
+              />
+              <select className="select" value={trigger} onChange={(e) => setTrigger(e.target.value as "compra" | "venda" | "qualquer")}>
+                <option value="qualquer">qualquer sinal</option>
+                <option value="compra">sinal de compra</option>
+                <option value="venda">sinal de venda</option>
+              </select>
+              <select className="select" value={delta} onChange={(e) => setDelta(Number(e.target.value))}>
+                <option value={4}>+4 nota</option>
+                <option value={8}>+8 nota</option>
+                <option value={-4}>−4 nota</option>
+                <option value={-8}>−8 nota</option>
+              </select>
+            </div>
+          )}
+          <button
+            className="btn btn-primary"
+            disabled={makeRule && ruleText.trim().length < 4}
+            onClick={() =>
+              onFeedback({
+                outcome,
+                note: note.trim(),
+                rule: makeRule && ruleText.trim().length >= 4
+                  ? { text: ruleText.trim(), trigger, delta }
+                  : undefined,
+              })
+            }
+          >
+            Registrar no diário
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+interface VerdictCardProps {
+  record: AnalysisRecord;
+  feedbackDone: boolean;
+  onFeedback: (f: {
+    outcome: "WIN" | "LOSS";
+    note: string;
+    rule?: { text: string; trigger: "compra" | "venda" | "qualquer"; delta: number };
+  }) => void;
+}
+
+export function VerdictCard({ record, feedbackDone, onFeedback }: VerdictCardProps) {
+  const r: JarvisReport | null = record.report;
+  if (!r) return null;
+
+  const rows: Array<{ label: string; value: string; sub?: string }> = [
+    { label: "ATIVO", value: r.ativo },
+    { label: "SINAL", value: r.sinal },
+    { label: "NOTA", value: `${r.nota}/100`, sub: `confiança ${r.confianca}%` },
+    { label: "HORÁRIO", value: r.horario },
+    { label: "ESTRUTURA", value: `${r.estrutura.points}/${r.estrutura.weight} pts`, sub: r.estrutura.detail },
+    { label: "FLUXO", value: `${r.fluxo.points}/${r.fluxo.weight} pts`, sub: r.fluxo.detail },
+    { label: "ACELERAÇÃO", value: `${r.aceleracao.points}/${r.aceleracao.weight} pts`, sub: r.aceleracao.detail },
+    { label: "DESACELERAÇÃO", value: "", sub: r.desaceleracao },
+    { label: "TOPOS E FUNDOS", value: "", sub: r.toposEFundos },
+    { label: "CONTEXTO", value: `${r.contexto.points}/${r.contexto.weight} pts`, sub: r.contexto.detail },
+    { label: "PRICE ACTION", value: `${r.priceAction.points}/${r.priceAction.weight} pts`, sub: r.priceAction.detail },
+    { label: "INDICADORES", value: `${r.indicadores.points}/${r.indicadores.weight} pts`, sub: r.indicadores.detail },
+  ];
+
   return (
     <section className="verdict-card">
       <div className="verdict-head">
         <div>
-          <h2 className="verdict-title">Pré-análise concluída</h2>
+          <h2 className="verdict-title">Formato operacional</h2>
           <p className="verdict-sub">
-            {record.assetName} · registro {record.id.slice(0, 8)}
+            método Jarvis adaptado · extração de candles {r.extractionQuality}% · registro{" "}
+            {r.timestamp.toString(36).slice(-6)}
           </p>
         </div>
-        <span className={record.approved ? "badge badge-approved" : "badge badge-rejected"}>
-          {record.approved ? <ShieldCheck size={16} /> : <AlertTriangle size={16} />}
-          {record.approved ? "CAPTURA APROVADA" : "CAPTURA REPROVADA"}
-        </span>
+        <div className="verdict-badges">
+          <span className={record.approved ? "badge badge-approved" : "badge badge-rejected"}>
+            {record.approved ? <ShieldCheck size={15} /> : <AlertTriangle size={15} />}
+            {record.approved ? "CAPTURA OK" : "CAPTURA FRACA"}
+          </span>
+          <span className={sinalClass(r.sinal)}>
+            {sinalIcon(r.sinal)}
+            {r.sinal}
+          </span>
+        </div>
       </div>
 
       <div className="meters">
-        <Meter label="Qualidade da imagem" value={record.metrics.quality} />
-        <Meter label="Confiança da captura" value={record.metrics.confidence} />
+        <Meter label="NOTA operacional" value={r.nota} />
+        <Meter label="Confiança do sinal" value={r.confianca} />
       </div>
 
-      <div className="checks">
-        {record.checks.map((check) => (
-          <div key={check.id} className={check.ok ? "check check-ok" : "check check-bad"}>
-            <span className="check-icon">{check.ok ? <Check size={14} /> : <X size={14} />}</span>
-            <span className="check-label">{check.label}</span>
-            <span className="check-detail">{check.detail}</span>
+      <div className="report-rows">
+        {rows.map((row) => (
+          <div key={row.label} className="report-row">
+            <span className="report-label">{row.label}</span>
+            <div className="report-value">
+              {row.value && <strong>{row.value}</strong>}
+              {row.sub && <span>{row.sub}</span>}
+            </div>
           </div>
         ))}
       </div>
 
-      <ul className="reasons">
-        {record.reasons.map((reason) => (
-          <li key={reason}>{reason}</li>
-        ))}
-      </ul>
-
-      <div className="signal-box">
-        <div className="signal-row">
-          <span className="signal-label">Sinal do laboratório</span>
-          <span className="signal-badge">{record.signal}</span>
+      {r.motivosSemEntrada.length > 0 && (
+        <div className="signal-box">
+          <div className="signal-row">
+            <span className="signal-label">Motivos do SEM ENTRADA</span>
+            <span className="signal-badge">SEM ENTRADA</span>
+          </div>
+          <ul className="reasons">
+            {r.motivosSemEntrada.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
         </div>
-        <p className="disclaimer">
-          A pré-análise valida a <strong>captura</strong>, não o mercado. Nenhum sinal de compra ou
-          venda é fabricado sem uma análise completa. Não constitui recomendação de investimento.
-        </p>
+      )}
+
+      {r.aumenta.length > 0 && (
+        <div className="note-block note-up">
+          <div className="note-title">O QUE AUMENTA A NOTA</div>
+          <ul className="reasons">
+            {r.aumenta.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {r.reduz.length > 0 && (
+        <div className="note-block note-down">
+          <div className="note-title">O QUE REDUZ A NOTA</div>
+          <ul className="reasons">
+            {r.reduz.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {r.aprendizados.length > 0 && (
+        <div className="note-block note-learn">
+          <div className="note-title">APRENDIZADOS APLICADOS</div>
+          <ul className="reasons">
+            {r.aprendizados.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="signal-box verdict-final">
+        <div className="signal-row">
+          <span className="signal-label">VEREDITO FINAL</span>
+        </div>
+        <p className="disclaimer">{r.vereditoFinal}</p>
       </div>
+
+      <FeedbackForm disabled={feedbackDone} onFeedback={onFeedback} />
+
+      <p className="disclaimer">
+        {r.ignorados} Análise heurística sobre os pixels do gráfico — não constitui recomendação de
+        investimento.
+      </p>
     </section>
   );
 }

@@ -5,6 +5,8 @@ export interface Asset {
   icon: "pulse" | "bitcoin" | "eth" | "sol" | "bnb" | "xrp";
 }
 
+import type { JarvisReport } from "./engine";
+
 export const ASSETS: Asset[] = [
   { id: "general", name: "Análise Geral", symbol: "GLOBAL", icon: "pulse" },
   { id: "bitcoin", name: "Bitcoin", symbol: "BTC", icon: "bitcoin" },
@@ -41,7 +43,7 @@ export interface AnalysisRecord {
   checks: CheckItem[];
   approved: boolean;
   reasons: string[];
-  signal: "NÃO FAZER NADA";
+  report: JarvisReport | null;
   thumbnail: string;
 }
 
@@ -222,6 +224,7 @@ export function makeRecord(input: {
   fileName: string;
   metrics: Metrics;
   thumbnail: string;
+  report: JarvisReport | null;
 }): AnalysisRecord {
   const checks = buildChecks(input.metrics);
   const approved = input.metrics.quality >= 62;
@@ -235,7 +238,7 @@ export function makeRecord(input: {
     checks,
     approved,
     reasons: buildReasons(checks, approved),
-    signal: "NÃO FAZER NADA",
+    report: input.report,
     thumbnail: input.thumbnail,
   };
 }

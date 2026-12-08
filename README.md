@@ -15,8 +15,23 @@ qualidade da imagem e roda uma pré-análise completa — **sem fabricar sinais 
   (Chrome/Edge) com fallback para PiP nativo de vídeo.
 - **Pipeline de pré-análise**: validação → identificação do gráfico → timeframe → padrões →
   suportes → confluências → decisão.
-- **Veredito honesto**: qualidade/confiança da captura, checklist e sinal `NÃO FAZER NADA` —
-  a pré-análise valida a captura, não o mercado.
+- **Motor de sinais — método Jarvis adaptado**: extrai os candles dos pixels do print e analisa
+  de verdade — leitura de estrutura (HH/HL · LH/LL), **fluxo** (distância, velocidade, recuperação,
+  controle), **aceleração**, **exaustão** (que não é reversão), price action e indicadores
+  (RSI/EMA estimados dos closes). Nota ponderada: estrutura 20 · fluxo 25 · aceleração 20 ·
+  contexto 15 · price action 10 · indicadores 10.
+- **Decisão COMPRA / VENDA / SEM ENTRADA** com portões rigorosos (mercado neutro, compressão,
+  conflito estrutura×fluxo, explosão já concluída, imagem ruim, nota < 60) e **formato operacional**
+  completo: ativo, sinal, nota, horário, estrutura, fluxo, aceleração, desaceleração, topos e
+  fundos, contexto, price action, indicadores, o que aumenta/reduz a nota, aprendizados e veredito.
+- **Bibliotecas de WIN e LOSS** (recuperação ≠ continuação, desaceleração ≠ reversão, comprar depois
+  da expansão, entrada no meio do movimento…) que ajustam a nota com justificativa.
+- **Cap. 0 — o que ignorar**: saldo, valor da operação, payout, resultado anterior, emoções,
+  corretora e cores da interface têm 0 impacto na análise.
+- **Diário de evolução (Cap. 8)**: registre WIN/LOSS após cada operação e transforme aprendizados
+  em regras que o motor aplica nas próximas análises.
+- **Veredito honesto** com qualidade/confiança e checklist da captura — a pré-análise valida a
+  imagem e o gráfico; gestão de risco continua sua.
 - **Histórico local** (localStorage, nada sai do navegador), relógio com fuso horário (Belém,
   Brasília, Manaus…) e alternância 24h/12h.
 - **Tema roxo neon**: paleta neon purple com glow, glassmorphism, aurora de fundo e opção de
@@ -42,6 +57,18 @@ npm run build    # typecheck + build em dist/
 **Produção (Vercel): https://taxosialab.vercel.app** · projeto `taxosialab` (framework Vite,
 deploy automático via Git a partir deste repositório). Para atualizar, faça `git push` — ou
 conecte a branch `main` no Vercel como branch de produção.
+
+## Motor de análise (método Jarvis adaptado)
+
+O Taxosia Lab não copia o Jarvis — adapta o método ao melhor dos 2 mundos:
+
+1. **Validação real da captura** (resolução, nitidez, contraste, proporção) — herança do lab.
+2. **Extração dos candles pelos pixels** do print (`src/lib/chart.ts`).
+3. **Métricas do método** (`src/lib/engine.ts`): estrutura, fluxo, aceleração, exaustão, contexto,
+   price action e indicadores, com pesos 20/25/20/15/10/10.
+4. **Bibliotecas WIN/LOSS + regras evolutivas** do diário → nota final 0–100.
+5. **Portões de SEM ENTRADA** (Cap. 9) antes de emitir COMPRA/VENDA.
+6. **Formato operacional** (Cap. 10) completo no veredito.
 
 ---
 

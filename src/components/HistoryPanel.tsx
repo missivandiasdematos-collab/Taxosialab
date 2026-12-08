@@ -1,5 +1,6 @@
-import { History, Trash2 } from "lucide-react";
+import { BookOpen, History, ScrollText, Trash2 } from "lucide-react";
 import type { AnalysisRecord } from "../lib/analysis";
+import type { JournalEntry, LearningRule } from "../lib/engine";
 import { formatHistoryTime } from "../lib/time";
 
 interface HistoryPanelProps {
@@ -14,7 +15,7 @@ export function HistoryPanel({ items, timeZone, onClear }: HistoryPanelProps) {
       <div className="hist-head">
         <div className="side-card-title">
           <History size={15} />
-          Histórico
+          Histórico de sinais
         </div>
         {items.length > 0 && (
           <button className="link-btn" onClick={onClear}>
@@ -25,27 +26,99 @@ export function HistoryPanel({ items, timeZone, onClear }: HistoryPanelProps) {
       </div>
 
       {items.length === 0 ? (
-        <p className="hist-empty">Nenhuma pré-análise ainda. Seus registros ficam salvos neste navegador.</p>
+        <p className="hist-empty">Nenhuma análise ainda. Seus registros ficam salvos neste navegador.</p>
       ) : (
         <div className="hist-list">
-          {items.map((item) => (
-            <div key={item.id} className="hist-item">
-              {item.thumbnail ? (
-                <img className="hist-thumb" src={item.thumbnail} alt="" />
-              ) : (
-                <span className="hist-thumb hist-thumb-empty" />
-              )}
+          {items.map((item) => {
+            const sinal = item.report?.sinal ?? "SEM ENTRADA";
+            const nota = item.report?.nota ?? 0;
+            const cls =
+              sinal === "COMPRA" ? "hist-badge ok" : sinal === "VENDA" ? "hist-badge venda" : "hist-badge wait";
+            return (
+              <div key={item.id} className="hist-item">
+                {item.thumbnail ? (
+                  <img className="hist-thumb" src={item.thumbnail} alt="" />
+                ) : (
+                  <span className="hist-thumb hist-thumb-empty" />
+                )}
+                <div className="hist-body">
+                  <span className="hist-title">{item.assetName}</span>
+                  <span className="hist-sub">
+                    {formatHistoryTime(item.timestamp, timeZone)} · nota {nota}
+                  </span>
+                </div>
+                <span className={cls}>{sinal === "SEM ENTRADA" ? "SEM" : sinal}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+interface EvolutionPanelProps {
+  entries: JournalEntry[];
+  rules: LearningRule[];
+  onClear: () => void;
+}
+
+export function EvolutionPanel({ entries, rules, onClear }: EvolutionPanelProps) {
+  return (
+    <section className="side-card">
+      <div className="hist-head">
+        <div className="side-card-title">
+          <BookOpen size={15} />
+          Evolução (diário)
+        </div>
+        {entries.length > 0 && (
+          <button className="link-btn" onClick={onClear}>
+            <Trash2 size={13} />
+            limpar
+          </button>
+        )}
+      </div>
+
+      {entries.length === 0 ? (
+        <p className="hist-empty">
+          Após cada operação, registre WIN/LOSS no veredito. O que sobra vira aprendizado.
+        </p>
+      ) : (
+        <div className="hist-list">
+          {entries.slice(0, 8).map((e) => (
+            <div key={e.id} className="hist-item">
+              <span className={e.outcome === "WIN" ? "hist-badge ok" : "hist-badge bad"}>{e.outcome}</span>
               <div className="hist-body">
-                <span className="hist-title">{item.assetName}</span>
+                <span className="hist-title">
+                  {e.assetName} · {e.sinal} · nota {e.nota}
+                </span>
                 <span className="hist-sub">
-                  {formatHistoryTime(item.timestamp, timeZone)} · Q{item.metrics.quality}%
+                  {formatHistoryTime(e.timestamp, "America/Sao_Paulo")}
+                  {e.note ? ` — ${e.note.slice(0, 48)}${e.note.length > 48 ? "…" : ""}` : ""}
                 </span>
               </div>
-              <span className={item.approved ? "hist-badge ok" : "hist-badge bad"}>
-                {item.approved ? "OK" : "REPROV."}
-              </span>
             </div>
           ))}
+        </div>
+      )}
+
+      {rules.length > 0 && (
+        <div className="rules-box">
+          <div className="side-card-title">
+            <ScrollText size={14} />
+            Regras ativas ({rules.length})
+          </div>
+          <ul className="reasons">
+            {rules.slice(0, 6).map((rule) => (
+              <li key={rule.id}>
+                {rule.text}{" "}
+                <em>
+                  ({rule.trigger}, {rule.delta > 0 ? "+" : ""}
+                  {rule.delta})
+                </em>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </section>

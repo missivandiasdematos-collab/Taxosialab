@@ -5,11 +5,13 @@ import { Header, BrandMark } from "./components/Header";
 import { Sidebar } from "./components/Sidebar";
 import { Workspace, type ImageInfo, type Stage } from "./components/Workspace";
 import { VerdictCard } from "./components/VerdictCard";
-import { HistoryPanel } from "./components/HistoryPanel";
+import { HistoryPanel, EvolutionPanel } from "./components/HistoryPanel";
 import { SettingsDrawer } from "./components/SettingsDrawer";
 import { ToastHost, type Toast } from "./components/ToastHost";
 import { PipPanel, type PipSnapshot } from "./components/PipPanel";
 import { getDocumentPip, openPipWindow, openVideoPip, supportsVideoPip } from "./lib/pip";
+import { analyzePrint, type JournalEntry, type LearningRule } from "./lib/engine";
+import { formatClock } from "./lib/time";
 import {
   ASSETS,
   PIPELINE_STEPS,
@@ -25,6 +27,15 @@ interface ImageData {
   url: string;
   metrics: Metrics;
   thumbnail: string;
+}
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Falha ao carregar a imagem."));
+    img.src = url;
+  });
 }
 
 const HISTORY_KEY = "taxosia:history";
@@ -69,6 +80,22 @@ export function App() {
   const [splashGone, setSplashGone] = useState(false);
   const pipRef = useRef<{ win: Window; root: Root } | null>(null);
 
+  const [rules, setRules] = useState<LearningRule[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("taxosia:rules") ?? "[]") as LearningRule[];
+    } catch {
+      return [];
+    }
+  });
+  const [journal, setJournal] = useState<JournalEntry[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("taxosia:journal") ?? "[]") as JournalEntry[];
+    } catch {
+      return [];
+    }
+  });
+  const [feedbackDone, setFeedbackDone] = useState<Record<string, boolean>>({});
+
   const activeAsset = ASSETS.find((a) => a.id === activeAssetId) ?? ASSETS[0];
 
   const pushToast = useCallback((message: string, tone: Toast["tone"]) => {
@@ -95,6 +122,8 @@ export function App() {
   useEffect(() => localStorage.setItem("taxosia:tz", timeZone), [timeZone]);
   useEffect(() => localStorage.setItem("taxosia:24h", String(use24h)), [use24h]);
   useEffect(() => localStorage.setItem("taxosia:fx", String(neonFx)), [neonFx]);
+  useEffect(() => localStorage.setItem("taxosia:rules", JSON.stringify(rules)), [rules]);
+  useEffect(() => localStorage.setItem("taxosia:journal", JSON.stringify(journal.slice(0, 60))), [journal]);
   useEffect(() => {
     try {
       localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 12)));
@@ -297,25 +326,80 @@ export function App() {
         setPipelineIndex(step);
         timerRef.current = window.setTimeout(tick, 430);
       } else {
-        const record = makeRecord({
-          asset: activeAsset,
-          fileName: imageData.name,
-          metrics: imageData.metrics,
-          thumbnail: imageData.thumbnail,
-        });
-        setResult(record);
-        setStage("done");
-        setHistory((prev) => [record, ...prev].slice(0, 12));
-        pushToast(
-          record.approved
-            ? "Captura aprovada na pré-análise."
-            : "Captura reprovada — confira as ressalvas.",
-          record.approved ? "success" : "info",
-        );
+        // motor Jarvis adaptado: extrai candles dos pixels e gera o sinal
+        void (async () => {
+          let report = null;
+          try {
+            const img = await loadImage(imageData.url);
+            const out = analyzePrint({
+              image: img,
+              assetName: activeAsset.name,
+              horario: formatClock(new Date(), timeZone, use24h),
+              imageQuality: imageData.metrics.quality,
+              rules,
+            });
+            report = out.report;
+          } catch {
+            report = null;
+          }
+          const record = makeRecord({
+            asset: activeAsset,
+            fileName: imageData.name,
+            metrics: imageData.metrics,
+            thumbnail: imageData.thumbnail,
+            report,
+          });
+          setResult(record);
+          setStage("done");
+          setHistory((prev) => [record, ...prev].slice(0, 12));
+          if (report) {
+            pushToast(
+              report.sinal === "SEM ENTRADA"
+                ? "Análise concluída: SEM ENTRADA — confira os motivos."
+                : `Sinal: ${report.sinal} — nota ${report.nota}/100.`,
+              report.sinal === "SEM ENTRADA" ? "info" : "success",
+            );
+          } else {
+            pushToast("Análise concluída sem relatório.", "info");
+          }
+        })();
       }
     };
     timerRef.current = window.setTimeout(tick, 430);
-  }, [imageData, stage, activeAsset, pushToast]);
+  }, [imageData, stage, activeAsset, pushToast, timeZone, use24h, rules]);
+
+  const handleFeedback = useCallback(
+    (f: {
+      outcome: "WIN" | "LOSS";
+      note: string;
+      rule?: { text: string; trigger: "compra" | "venda" | "qualquer"; delta: number };
+    }) => {
+      if (!result) return;
+      const rule: LearningRule | undefined = f.rule
+        ? { ...f.rule, id: `r-${Date.now().toString(36)}`, createdAt: Date.now() }
+        : undefined;
+      const entry: JournalEntry = {
+        id: `j-${Date.now().toString(36)}`,
+        timestamp: Date.now(),
+        assetName: result.assetName,
+        sinal: result.report?.sinal ?? "SEM ENTRADA",
+        nota: result.report?.nota ?? 0,
+        outcome: f.outcome,
+        note: f.note,
+        ruleText: rule?.text,
+      };
+      setJournal((prev) => [entry, ...prev].slice(0, 60));
+      if (rule) setRules((prev) => [rule, ...prev].slice(0, 30));
+      setFeedbackDone((prev) => ({ ...prev, [result.id]: true }));
+      pushToast(
+        rule
+          ? "Registrado e regra criada — o motor passa a aplicar nas próximas análises."
+          : "Resultado registrado no diário de evolução.",
+        "success",
+      );
+    },
+    [result, pushToast],
+  );
 
   const resetStage = useCallback(() => {
     if (timerRef.current) window.clearTimeout(timerRef.current);
@@ -383,8 +467,9 @@ export function App() {
               <span className="grad">validado em segundos.</span>
             </h1>
             <p className="hero-sub">
-              Envie um print ou use o Modo Vision. O laboratório mede a qualidade da captura, roda a
-              pré-análise completa e devolve o veredito — sem sinais fabricados.
+              Envie um print ou use o Modo Vision. O motor — método Jarvis adaptado — extrai os
+              candles, mede fluxo, aceleração e exaustão, calcula a nota e decide COMPRA, VENDA ou
+              SEM ENTRADA com justificativa completa.
             </p>
           </section>
 
@@ -409,11 +494,27 @@ export function App() {
             onOpenPip={() => void openPip()}
           />
 
-          {stage === "done" && result && <VerdictCard record={result} />}
+          {stage === "done" && result && (
+            <VerdictCard
+              record={result}
+              feedbackDone={!!feedbackDone[result.id]}
+              onFeedback={handleFeedback}
+            />
+          )}
         </main>
 
         <aside className="rightbar">
           <HistoryPanel items={history} timeZone={timeZone} onClear={clearHistory} />
+
+          <EvolutionPanel
+            entries={journal}
+            rules={rules}
+            onClear={() => {
+              setJournal([]);
+              setRules([]);
+              pushToast("Diário e regras evolutivas limpos.", "info");
+            }}
+          />
 
           <section className="side-card how-card">
             <div className="side-card-title">
