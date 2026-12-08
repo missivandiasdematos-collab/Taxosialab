@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Zap } from "lucide-react";
+import { X, Zap } from "lucide-react";
 import { Header, BrandMark } from "./components/Header";
 import { Sidebar } from "./components/Sidebar";
 import { Workspace, type ImageInfo, type Stage } from "./components/Workspace";
@@ -60,7 +60,7 @@ export function App() {
   const [use24h, setUse24h] = useState(() => localStorage.getItem("taxosia:24h") !== "false");
   const [neonFx, setNeonFx] = useState(() => localStorage.getItem("taxosia:fx") !== "false");
 
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [stage, setStage] = useState<Stage>("idle");
@@ -116,6 +116,18 @@ export function App() {
   useEffect(() => {
     const t = window.setTimeout(() => setSplashGone(true), 900);
     return () => window.clearTimeout(t);
+  }, []);
+
+  /* fecha menus com Esc */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        setSettingsOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   /* persistence */
@@ -437,73 +449,35 @@ export function App() {
 
       <Header
         busy={stage === "analyzing"}
+        menuOpen={menuOpen}
         onOpenSettings={() => setSettingsOpen(true)}
-        onToggleSidebar={() => setSidebarOpen((v) => !v)}
+        onToggleSidebar={() => setMenuOpen((v) => !v)}
         onOpenPip={() => void openPip()}
       />
 
-      <div className={sidebarOpen ? "layout sidebar-open" : "layout"}>
-        <div className="sidebar-backdrop" onClick={() => setSidebarOpen(false)} aria-hidden="true" />
+      <div className={menuOpen ? "menu-layer open" : "menu-layer"}>
+        <div className="menu-backdrop" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+        <aside className="menu-drawer" aria-hidden={!menuOpen}>
+          <div className="menu-drawer-head">
+            <h2>Menu do laboratório</h2>
+            <button className="icon-btn" onClick={() => setMenuOpen(false)} aria-label="Fechar menu">
+              <X size={18} />
+            </button>
+          </div>
 
-        <Sidebar
-          activeAssetId={activeAssetId}
-          onSelectAsset={(id) => {
-            setActiveAssetId(id);
-            setSidebarOpen(false);
-          }}
-          timeZone={timeZone}
-          setTimeZone={setTimeZone}
-          use24h={use24h}
-          setUse24h={setUse24h}
-          now={now}
-        />
-
-        <main className="workspace">
-          <section className="hero">
-            <span className="kicker">TAXOSIA LAB · LABORATÓRIO DE PRÉ-ANÁLISE</span>
-            <h1 className="hero-title">
-              Seu print de gráfico,
-              <br />
-              <span className="grad">validado em segundos.</span>
-            </h1>
-            <p className="hero-sub">
-              Envie um print ou use o Modo Vision. O motor — método Jarvis adaptado — extrai os
-              candles, mede fluxo, aceleração e exaustão, calcula a nota e decide COMPRA, VENDA ou
-              SEM ENTRADA com justificativa completa.
-            </p>
-          </section>
-
-          <Workspace
-            stage={stage}
-            previewUrl={imageData?.url ?? null}
-            imageInfo={imageInfo}
-            metricsPreview={
-              imageData
-                ? { quality: imageData.metrics.quality, confidence: imageData.metrics.confidence }
-                : null
-            }
-            error={error}
-            pipelineIndex={pipelineIndex}
-            visionActive={visionActive}
-            videoRef={videoRef}
-            onFile={handleFile}
-            onAnalyze={runAnalysis}
-            onReset={resetStage}
-            onVisionToggle={() => void toggleVision()}
-            onCaptureFrame={captureFrame}
-            onOpenPip={() => void openPip()}
+          <Sidebar
+            activeAssetId={activeAssetId}
+            onSelectAsset={(id) => {
+              setActiveAssetId(id);
+              setMenuOpen(false);
+            }}
+            timeZone={timeZone}
+            setTimeZone={setTimeZone}
+            use24h={use24h}
+            setUse24h={setUse24h}
+            now={now}
           />
 
-          {stage === "done" && result && (
-            <VerdictCard
-              record={result}
-              feedbackDone={!!feedbackDone[result.id]}
-              onFeedback={handleFeedback}
-            />
-          )}
-        </main>
-
-        <aside className="rightbar">
           <HistoryPanel items={history} timeZone={timeZone} onClear={clearHistory} />
 
           <EvolutionPanel
@@ -527,17 +501,62 @@ export function App() {
                 <span>print do gráfico na corretora, em tela cheia.</span>
               </li>
               <li>
-                <strong>Pré-análise local</strong>
-                <span>resolução, nitidez, contraste, proporção e estrutura.</span>
+                <strong>Motor Jarvis adaptado</strong>
+                <span>candles extraídos, fluxo, aceleração e nota operacional.</span>
               </li>
               <li>
                 <strong>Veredito honesto</strong>
-                <span>captura aprovada ou reprovada, sem inventar sinal de mercado.</span>
+                <span>COMPRA, VENDA ou SEM ENTRADA — sempre justificado.</span>
               </li>
             </ol>
           </section>
         </aside>
       </div>
+
+      <main className="layout">
+        <section className="hero">
+          <span className="kicker">TAXOSIA LAB · LABORATÓRIO DE PRÉ-ANÁLISE</span>
+          <h1 className="hero-title">
+            Seu print de gráfico,
+            <br />
+            <span className="grad">validado em segundos.</span>
+          </h1>
+          <p className="hero-sub">
+            Envie um print ou use o Modo Vision. O motor — método Jarvis adaptado — extrai os
+            candles, mede fluxo, aceleração e exaustão, calcula a nota e decide COMPRA, VENDA ou
+            SEM ENTRADA com justificativa completa.
+          </p>
+        </section>
+
+        <Workspace
+          stage={stage}
+          previewUrl={imageData?.url ?? null}
+          imageInfo={imageInfo}
+          metricsPreview={
+            imageData
+              ? { quality: imageData.metrics.quality, confidence: imageData.metrics.confidence }
+              : null
+          }
+          error={error}
+          pipelineIndex={pipelineIndex}
+          visionActive={visionActive}
+          videoRef={videoRef}
+          onFile={handleFile}
+          onAnalyze={runAnalysis}
+          onReset={resetStage}
+          onVisionToggle={() => void toggleVision()}
+          onCaptureFrame={captureFrame}
+          onOpenPip={() => void openPip()}
+        />
+
+        {stage === "done" && result && (
+          <VerdictCard
+            record={result}
+            feedbackDone={!!feedbackDone[result.id]}
+            onFeedback={handleFeedback}
+          />
+        )}
+      </main>
 
       <footer className="footer">
         <div className="footer-inner">

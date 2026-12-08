@@ -1,4 +1,4 @@
-import { Menu, PictureInPicture2, Settings2 } from "lucide-react";
+import { Menu, PictureInPicture2, Settings2, X } from "lucide-react";
 
 export function BrandMark({ size = 34 }: { size?: number }) {
   return (
@@ -18,17 +18,23 @@ export function BrandMark({ size = 34 }: { size?: number }) {
 
 interface HeaderProps {
   busy: boolean;
+  menuOpen: boolean;
   onOpenSettings: () => void;
   onToggleSidebar: () => void;
   onOpenPip: () => void;
 }
 
-export function Header({ busy, onOpenSettings, onToggleSidebar, onOpenPip }: HeaderProps) {
+export function Header({ busy, menuOpen, onOpenSettings, onToggleSidebar, onOpenPip }: HeaderProps) {
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        <button className="icon-btn menu-btn" onClick={onToggleSidebar} aria-label="Abrir menu">
-          <Menu size={20} />
+        <button
+          className={menuOpen ? "icon-btn menu-btn active" : "icon-btn menu-btn"}
+          onClick={onToggleSidebar}
+          aria-label={menuOpen ? "Fechar menu" : "Abrir menu"}
+          aria-expanded={menuOpen}
+        >
+          {menuOpen ? <X size={20} /> : <Menu size={20} />}
         </button>
 
         <div className="brand">
