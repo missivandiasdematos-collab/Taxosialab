@@ -34,13 +34,14 @@ interface AiVerdict {
 
 const GROQ_MODELS = [
   "qwen/qwen3.8-27b",
-  "meta-llama/llama-4-scout-17b-16e-instruct",
   "qwen/qwen3.6-27b",
+  "meta-llama/llama-4-scout-17b-16e-instruct",
 ];
 
 const GEMINI_MODELS = [
-  "gemini-4-hydrogen",
   "gemini-3.8-flash",
+  "gemini-4-hydrogen",
+  "gemini-3.7-flash",
   "gemini-3.6-flash",
   "gemini-flash-latest",
   "gemini-2.5-flash",
@@ -126,7 +127,12 @@ function toArr(v: unknown): string[] {
 }
 
 function extractJson(text: string): Record<string, unknown> | null {
-  const cleaned = text.replace(/```json/gi, "").replace(/```/g, "");
+  const cleaned = text.replace(/```json/gi, "").replace(/```/g, "").trim();
+  try {
+    return JSON.parse(cleaned) as Record<string, unknown>;
+  } catch {
+    /* segue para o modo tolerante */
+  }
   const match = cleaned.match(/\{[\s\S]*\}/);
   if (!match) return null;
   try {
@@ -137,6 +143,26 @@ function extractJson(text: string): Record<string, unknown> | null {
     } catch {
       return null;
     }
+  }
+}
+
+/** Extrai a mensagem de erro real da Google/Groq (para o painel mostrar a causa). */
+async function errDetail(r: Response): Promise<string> {
+  try {
+    const txt = (await r.text()).slice(0, 500);
+    try {
+      const j = JSON.parse(txt) as { error?: { message?: string; status?: string } | string };
+      if (j && typeof j === "object" && j.error) {
+        const msg = typeof j.error === "string" ? j.error : j.error.message ?? "";
+        const st = typeof j.error === "object" ? j.error.status ?? "" : "";
+        if (msg) return `${st ? `${st}: ` : ""}${msg}`.slice(0, 200);
+      }
+    } catch {
+      /* corpo não-JSON */
+    }
+    return txt.replace(/\s+/g, " ").slice(0, 200) || `HTTP ${r.status}`;
+  } catch {
+    return `HTTP ${r.status}`;
   }
 }
 
@@ -189,19 +215,19 @@ function failVerdict(erro: string): AiVerdict {
 }
 
 async function callGroq(apiKey: string, image: string, userText: string): Promise<AiVerdict> {
-  let lastErr = "Groq indisponível";
+  const errs: string[] = [];
   for (const model of GROQ_MODELS) {
     try {
       const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
+          Authorization: `Bearer ${apiKey.trim()}`,
         },
         body: JSON.stringify({
           model,
           temperature: 0.2,
-          max_tokens: 1400,
+          max_tokens: 1600,
           messages: [
             { role: "system", content: SYSTEM_PROMPT },
             {
@@ -215,22 +241,22 @@ async function callGroq(apiKey: string, image: string, userText: string): Promis
         }),
       });
       if (!r.ok) {
-        lastErr = `Groq ${model}: HTTP ${r.status}`;
+        errs.push(`${model}: ${await errDetail(r)}`);
         continue;
       }
       const data = (await r.json()) as { choices?: Array<{ message?: { content?: string } }> };
       const text = data.choices?.[0]?.message?.content ?? "";
       const parsed = extractJson(text);
       if (!parsed) {
-        lastErr = `Groq ${model}: resposta sem JSON válido`;
+        errs.push(`${model}: resposta sem JSON válido`);
         continue;
       }
       return normalizeVerdict(parsed, `Groq · ${model}`);
     } catch (e) {
-      lastErr = `Groq ${model}: ${(e as Error).message}`;
+      errs.push(`${model}: ${(e as Error).message}`);
     }
   }
-  return failVerdict(lastErr);
+  return failVerdict(`Groq — ${errs.slice(-3).join(" · ").slice(0, 380) || "indisponível"}`);
 }
 
 async function callGemini(apiKey: string, image: string, userText: string): Promise<AiVerdict> {
@@ -238,57 +264,86 @@ async function callGemini(apiKey: string, image: string, userText: string): Prom
   if (!m) return failVerdict("Imagem inválida para o Gemini.");
   const mime = m[1];
   const b64 = m[2];
-  let lastErr = "Gemini indisponível";
 
+  // chaves "AQ.…" (Auth keys novas) → header x-goog-api-key (nunca Authorization: Bearer)
+  const keys = Array.from(new Set([apiKey.trim().replace(/["'\s]/g, ""), `/${apiKey.trim()}`]));
+  const fullPrompt = `${SYSTEM_PROMPT}\n\n---\n${userText}`;
+  const richBody = JSON.stringify({
+    contents: [
+      {
+        role: "user",
+        parts: [{ text: fullPrompt }, { inline_data: { mime_type: mime, data: b64 } }],
+      },
+    ],
+    generationConfig: {
+      temperature: 0.2,
+      maxOutputTokens: 2048,
+      responseMimeType: "application/json",
+    },
+  });
+  const minimalBody = JSON.stringify({
+    contents: [
+      {
+        role: "user",
+        parts: [{ text: fullPrompt }, { inline_data: { mime_type: mime, data: b64 } }],
+      },
+    ],
+  });
+
+  const errs: string[] = [];
   for (const model of GEMINI_MODELS) {
-    for (const key of [apiKey, `/${apiKey}`]) {
-      try {
-        const r = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-          {
+    let modelMissing = false;
+    for (const key of keys) {
+      for (const [label, body, useQuery] of [
+        ["header", richBody, false],
+        ["query", richBody, true],
+        ["minimo", minimalBody, false],
+      ] as Array<[string, string, boolean]>) {
+        try {
+          const url = useQuery
+            ? `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`
+            : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+          const r = await fetch(url, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              "x-goog-api-key": key,
+              ...(useQuery ? {} : { "x-goog-api-key": key }),
             },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-              contents: [
-                {
-                  role: "user",
-                  parts: [
-                    { text: userText },
-                    { inline_data: { mime_type: mime, data: b64 } },
-                  ],
-                },
-              ],
-              generationConfig: { temperature: 0.2, maxOutputTokens: 1400 },
-            }),
-          },
-        );
-        if (!r.ok) {
-          lastErr = `Gemini ${model}: HTTP ${r.status}`;
-          continue;
+            body,
+          });
+          if (!r.ok) {
+            const detail = await errDetail(r);
+            errs.push(`${model}/${label}: ${detail}`);
+            if (r.status === 404) {
+              modelMissing = true;
+              break; // modelo não existe — testa o próximo modelo
+            }
+            continue;
+          }
+          const data = (await r.json()) as {
+            candidates?: Array<{
+              content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+            }>;
+          };
+          const text =
+            data.candidates?.[0]?.content?.parts
+              ?.filter((p) => !p.thought)
+              .map((p) => p.text ?? "")
+              .join("") ?? "";
+          const parsed = extractJson(text);
+          if (!parsed) {
+            errs.push(`${model}/${label}: resposta sem JSON válido`);
+            continue;
+          }
+          return normalizeVerdict(parsed, `Gemini · ${model}`);
+        } catch (e) {
+          errs.push(`${model}/${label}: ${(e as Error).message}`);
         }
-        const data = (await r.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-        };
-        const text =
-          data.candidates?.[0]?.content?.parts
-            ?.map((p) => p.text ?? "")
-            .join("") ?? "";
-        const parsed = extractJson(text);
-        if (!parsed) {
-          lastErr = `Gemini ${model}: resposta sem JSON válido`;
-          continue;
-        }
-        return normalizeVerdict(parsed, `Gemini · ${model}`);
-      } catch (e) {
-        lastErr = `Gemini ${model}: ${(e as Error).message}`;
       }
+      if (modelMissing) break;
     }
   }
-  return failVerdict(lastErr);
+  return failVerdict(`Gemini — ${errs.slice(-4).join(" · ").slice(0, 380) || "indisponível"}`);
 }
 
 function sinalDe(v: AiVerdict | null): string {

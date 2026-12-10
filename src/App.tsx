@@ -432,6 +432,15 @@ export function App() {
                 "error",
               );
             }
+            if (ai && (!ai.groq?.ok || !ai.gemini?.ok)) {
+              const partes = [
+                ai.groq && !ai.groq.ok ? `Groq: ${ai.groq.erro}` : "",
+                ai.gemini && !ai.gemini.ok ? `Gemini: ${ai.gemini.erro}` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              pushToast(partes.slice(0, 150), "error");
+            }
 
             const record = makeRecord({
               asset: activeAsset,
