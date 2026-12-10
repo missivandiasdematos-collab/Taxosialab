@@ -305,7 +305,7 @@ async function callGemini(apiKey: string, image: string, userText: string): Prom
   const b64 = m[2];
 
   // chaves "AQ.…" (Auth keys novas) → header x-goog-api-key (nunca Authorization: Bearer)
-  const keys = Array.from(new Set([apiKey.trim().replace(/["'\s]/g, ""), `/${apiKey.trim()}`]));
+  const plainKey = apiKey.trim().replace(/["'\s]/g, "");
   const fullPrompt = `${SYSTEM_PROMPT}\n\n---\n${userText}`;
   const richBody = JSON.stringify({
     contents: [
@@ -329,15 +329,17 @@ async function callGemini(apiKey: string, image: string, userText: string): Prom
     ],
   });
 
+  const attempts: Array<[string, string, boolean]> = [
+    ["header", richBody, false],
+    ["query", richBody, true],
+    ["minimo", minimalBody, false],
+  ];
   const errs: string[] = [];
-  for (const model of GEMINI_MODELS) {
-    let modelMissing = false;
-    for (const key of keys) {
-      for (const [label, body, useQuery] of [
-        ["header", richBody, false],
-        ["query", richBody, true],
-        ["minimo", minimalBody, false],
-      ] as Array<[string, string, boolean]>) {
+
+  const runKey = async (key: string): Promise<AiVerdict | null> => {
+    for (const model of GEMINI_MODELS) {
+      let modelMissing = false;
+      for (const [label, body, useQuery] of attempts) {
         try {
           const url = useQuery
             ? `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`
@@ -381,8 +383,30 @@ async function callGemini(apiKey: string, image: string, userText: string): Prom
       }
       if (modelMissing) break;
     }
+    return null;
+  };
+
+  const first = await runKey(plainKey);
+  if (first) return first;
+
+  // variante "/"+chave só se TODAS as falhas foram de autenticação (artefato de digitação)
+  const authOnly = errs.length > 0 && errs.every((e) => /api key not valid|API_KEY_INVALID|UNAUTHENTICATED|401/i.test(e));
+  if (authOnly && !plainKey.startsWith("/")) {
+    const second = await runKey(`/${plainKey}`);
+    if (second) return second;
   }
-  return failVerdict(`Gemini — ${errs.slice(-4).join(" · ").slice(0, 380) || "indisponível"}`);
+
+  // resumo útil: erros distintos e informativos primeiro (sem ruído repetido)
+  const uniq = Array.from(new Set(errs));
+  const informative = uniq.filter((e) =>
+    /free tier|billing|PERMISSION_DENIED|quota|location|not found|deprecated|invalid|verification/i.test(e),
+  );
+  const summary = (informative.length ? informative : uniq).slice(-3).join(" · ").slice(0, 380);
+  const freeTier = uniq.some((e) => /free tier is not available|set up billing/i.test(e));
+  const prefix = freeTier
+    ? "GEMINI: projeto da Google com free tier BLOQUEADO (flag de conta) — verifique a idade da conta Google (myaccount.google.com) e crie nova chave em aistudio.google.com/apikey, ou ative cobrança. "
+    : "Gemini — ";
+  return failVerdict(`${prefix}${summary || "indisponível"}`);
 }
 
 function sinalDe(v: AiVerdict | null): string {
@@ -450,6 +474,10 @@ export default async function handler(req: Req, res: Res) {
   let motivo: string;
   if (responded === 0) {
     motivo = "Nenhuma IA respondeu — verifique as chaves/APIs.";
+  } else if (responded === 1) {
+    const quem = groq.ok ? "a Groq" : "o Gemini";
+    const erro = (groq.ok ? gemini.erro : groq.erro) ?? "";
+    motivo = `Só ${quem} respondeu${erro ? ` (${erro.slice(0, 120)})` : ""}. Consenso duplo é obrigatório → SEM ENTRADA.`;
   } else if (gs !== gm) {
     motivo = `Discordância: Groq ${gs} × Gemini ${gm} → SEM ENTRADA (consenso é obrigatório).`;
   } else if (gs === "SEM ENTRADA") {
