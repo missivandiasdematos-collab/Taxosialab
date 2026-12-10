@@ -1,8 +1,8 @@
 # Base de conhecimento — Estudo dos materiais de análise técnica
 
-> Status: **1 de 3 materiais lidos** (até 2026-12-10).
+> Status: **2 de 3 materiais lidos** (até 2026-12-10).
 > Este arquivo registra o conhecimento EXTRAÍDO (não inventado) de cada material e será
-> estendido conforme os demais documentos forem recebidos.
+> estendido quando o material 3 chegar.
 
 ---
 
@@ -128,7 +128,88 @@ nos materiais 2 e 3.
    triângulo (continuação) × H&S (reversão).
 9. **Falta a ordem de leitura**: tendência maior primeiro, depois timing.
 
-## O que será consolidado quando os materiais 2 e 3 chegarem
-- Médias móveis, MACD, RSI (complementar itens 10–12 e o anti-conservadorismo).
-- Confluência quantificada entre indicadores e preço.
-- Refinamento das famílias de pontuação com a visão dos demais autores.
+---
+
+## Material 2 — "Os Padrões Poderosos de Compra e Venda — A Formação do Trader Espartano"
+
+**Verificado por extração completa do PDF:** 66 páginas, de Caio Adriano (@rei_dos_padrões8,
+BotImperium Investing). É um material PRÁTICO de opções binárias (M1), voltado a price
+action, zonas de rejeição, canais e gatilhos de vela. Contém também preparação mental e
+gerenciamento de banca — esses trechos NÃO se aplicam à análise gráfica do sistema
+(ex.: "banca toda" é gestão de risco pessoal, não leitura de mercado; deliberadamente não
+importado).
+
+### 1. Cenários de mercado (4 tipos — aplicação direta)
+- **Alta (operável)**: velas de força, escadas com pivôs, rompendo resistências, canais;
+  "resistência que vira suporte" e pivôs de suporte para compras.
+- **Baixa (operável)**: escadas de baixa, suportes rompidos virando resistência; operar
+  rompimento, continuação ou reversão em zonas de rejeição.
+- **Lateral (OPERÁVEL — muda o sistema!)**: "o melhor mercado para operar níveis de
+  suporte e resistência com os gatilhos certos" — compra na rejeição do suporte, venda na
+  rejeição da resistência. Entradas no MEIO do range é que não se fazem.
+- **Acumulado (NÃO operável)**: pouca liquidez/dinheiro; preço reage rápido sem tendência
+  nem direção definida → não operar.
+
+### 2. Suporte e resistência = ZONAS DE REJEIÇÃO (região, não linha)
+- Zona formada por DUAS marcações: pontas de pavios (uma linha) + regiões de fechamento
+  (outra linha); o preço "bate e volta" nessa faixa.
+- "Não é certo marcar somente pontas de pavios ou só o fechamento" — usa-se os dois.
+- Em tendências, S/R serão rompidos em algum momento — por isso gatilho de vela na zona é
+  melhor do que confiar na linha eterna.
+
+### 3. Canais (= S/R direcionais) — gatilhos numéricos
+- O gráfico segue o fluxo e respeita as extremidades (toque → retração).
+- Canal de alta: **COMPRA no 3º toque do suporte**; VENDA no 2º toque da resistência
+  (3º se canal muito testado). Canal de baixa: espelhado (priorizar 3º toque na resistência).
+- **Largura do canal** indica saúde da tendência.
+
+### 4. Rompimento de canal + correção 50–70% (regra prática de ouro)
+- Canal rompido por vela de força → o gráfico faz **correção de 50% a 70% da vela de força**
+  ("pivô ou pullback") e só então segue a tendência.
+- Após COMANDO de força: esperar as velas seguintes corrigirem 50–70% da vela; se não
+  corrigirem, NÃO agir — esperar formar fundo/pivô mais alto que o suporte e aí entrar.
+
+### 5. Padrões gráficos (continuação × reversão)
+- **W / fundo duplo = compra forte** (duas testagens do suporte + rompimento do topo do meio).
+- **M / topo duplo** após longa alta = viés de venda (região testada 2× + topo mais baixo).
+- **Bandeira** (mastro + congestão), **triângulo** (canal afunilando), **cunha** (estrutura
+  contrária leve e depois rompimento com pullback), **cone** (volume alto forçando) — todos
+  continuação na direção do move anterior.
+
+### 6. Linguagem dos candles (onde cada vela DEVE aparecer)
+- Origem: Homma Munehisa (séc. XVIII). Não decorar nomes: entender o QUE cada forma conta e
+  EM QUE REGIÃO ela vale. "Quanto maior o corpo, maior o volume/força."
+- **COMANDO** (corpo grande, pouco pavio) em suporte/fundo de canal = gatilho de compra
+  confirmando respeito da zona; espelha em resistência (comando de baixa).
+- **IMPULSÃO** (corpo longo ≫ pavio) após comando ou em suporte/borda de canal = gatilho.
+- **CONTINUAÇÃO** (corpo grande + 2 pavios iguais) só vale na sequência de comando/reversão.
+- **VELA DE DESCANSO (doji/quase doji com extremos grandes) após longa série de forças =
+  CONTINUAÇÃO da tendência** (de preferência após rompimento ou no início) — NÃO é reversão!
+- **EXAUSTÃO**: vela de força que estica rápido demais e é TRAVADA por zona de
+  suporte/resistência = últimas forças; esperar correção.
+- **Regra de ouro do autor**: "se o padrão não se confirmar exatamente, NÃO entre — aguarde
+  o padrão se formar". "As pessoas perdem porque não aguardam as confirmações."
+
+### 7. Volume (Weis Wave, per. 100)
+- "O volume financeiro manda a tendência" — ativos de alto volume respeitam mais o price
+  action; volume dita se a zona será rompida ou respeitada.
+- Perna longa de volume terminando + perna menor contrária = reversão ou perda de força.
+- Em alta forte chegando a resistência com volume comprador ainda forte + velas de força =
+  a zona será rompida (continuação).
+
+### 8. Síntese com o Material 1 (compatibilidades)
+| Tema | Material 1 (Murphy/Dow) | Material 2 (Espartano) | Regra combinada |
+|---|---|---|---|
+| Tendência | persiste; é a melhor amiga | canais/escadas com fluxo | operar a favor; pullback reforça |
+| Pullback | retorno à linha de tendência | correção 50–70% da vela de força | entrada na correção quantificada |
+| Reversão | LH + quebra do fundo (Dow) | W/M + vela travada em zona | estrutura + padrão + confirmação |
+| Canal | romper topo = aceleração | 3º toque + rompimento com correção | canal: toques e rompimento com pullback |
+| Lateral | (não aborda) | OPERÁVEL nas bordas | range: só gatilho nas extremidades |
+| Confirmação | candle seguinte | "não confirmou = não entra" | confirmação obrigatória, sem exceção |
+| Exaustão | (implícita) | vela esticada travada em zona | clímax travado em zona → correção |
+| Doji | indecisão | descanso após força = continuação | depende do contexto (fim de série × início) |
+
+### 9. O que NÃO foi importado (e por quê)
+- Gestão de banca "banca toda"/alavancagem → risco pessoal, fora do escopo de análise;
+- Conteúdo de preparação mental/religioso → já coberto pelo feedback/journal do app;
+- Seleção por payout (%) → o CAP 0 do sistema já manda ignorar payout.
