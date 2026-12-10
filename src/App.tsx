@@ -10,8 +10,10 @@ import { SettingsDrawer } from "./components/SettingsDrawer";
 import { ToastHost, type Toast } from "./components/ToastHost";
 import { PipPanel, type PipSnapshot } from "./components/PipPanel";
 import { getDocumentPip, openPipWindow, openVideoPip, supportsVideoPip } from "./lib/pip";
-import { analyzePrint, type JournalEntry, type LearningRule } from "./lib/engine";
+import { analyzePrint, type JournalEntry, type LearningRule, type Sinal } from "./lib/engine";
 import { formatClock } from "./lib/time";
+import { imgToDataUrl, requestAiAnalysis, type AiConsensus } from "./lib/ai";
+import { speak } from "./lib/speech";
 import {
   ASSETS,
   PIPELINE_STEPS,
@@ -95,6 +97,8 @@ export function App() {
     }
   });
   const [feedbackDone, setFeedbackDone] = useState<Record<string, boolean>>({});
+  const [speechMuted, setSpeechMuted] = useState(() => localStorage.getItem("taxosia:speech") === "off");
+  const imageDataRef = useRef<ImageData | null>(null);
 
   const activeAsset = ASSETS.find((a) => a.id === activeAssetId) ?? ASSETS[0];
 
@@ -136,6 +140,7 @@ export function App() {
   useEffect(() => localStorage.setItem("taxosia:fx", String(neonFx)), [neonFx]);
   useEffect(() => localStorage.setItem("taxosia:rules", JSON.stringify(rules)), [rules]);
   useEffect(() => localStorage.setItem("taxosia:journal", JSON.stringify(journal.slice(0, 60))), [journal]);
+  useEffect(() => localStorage.setItem("taxosia:speech", speechMuted ? "off" : "on"), [speechMuted]);
   useEffect(() => {
     try {
       localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 12)));
@@ -164,27 +169,31 @@ export function App() {
   }, [visionActive]);
 
   const acceptBlob = useCallback(
-    async (blob: File | Blob, name: string) => {
+    async (blob: File | Blob, name: string): Promise<ImageData | null> => {
       const invalid = validateFile(blob);
       if (invalid) {
         setError(invalid);
         pushToast(invalid, "error");
-        return;
+        return null;
       }
       setError(null);
       try {
         const { metrics, thumbnail } = await inspectImage(blob);
         const url = URL.createObjectURL(blob);
+        const next: ImageData = { name, url, metrics, thumbnail };
         setImageData((prev) => {
           if (prev) URL.revokeObjectURL(prev.url);
-          return { name, url, metrics, thumbnail };
+          return next;
         });
+        imageDataRef.current = next;
         setResult(null);
         setStage("ready");
+        return next;
       } catch {
         const msg = "Não foi possível ler essa imagem. Tente outro print.";
         setError(msg);
         pushToast(msg, "error");
+        return null;
       }
     },
     [pushToast],
@@ -233,22 +242,36 @@ export function App() {
     }
   }, [visionActive, stopVision, pushToast]);
 
+  const captureFrameBlob = useCallback((): Promise<Blob | null> => {
+    return new Promise((resolve) => {
+      const video = videoRef.current;
+      if (!video || video.videoWidth === 0) {
+        resolve(null);
+        return;
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        resolve(null);
+        return;
+      }
+      ctx.drawImage(video, 0, 0);
+      canvas.toBlob((blob) => resolve(blob), "image/png");
+    });
+  }, []);
+
   const captureFrame = useCallback(() => {
-    const video = videoRef.current;
-    if (!video || video.videoWidth === 0) {
-      pushToast("Nenhum quadro disponível para captura.", "error");
-      return;
-    }
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0);
-    canvas.toBlob((blob) => {
-      if (blob) void acceptBlob(blob, "captura-vision.png");
-    }, "image/png");
-  }, [acceptBlob, pushToast]);
+    void (async () => {
+      const blob = await captureFrameBlob();
+      if (!blob) {
+        pushToast("Nenhum quadro disponível para captura.", "error");
+        return;
+      }
+      await acceptBlob(blob, "captura-vision.png");
+    })();
+  }, [captureFrameBlob, acceptBlob, pushToast]);
 
   /* ---------- Modo PIP (janela flutuante) ---------- */
 
@@ -265,21 +288,45 @@ export function App() {
       assetName: activeAsset.name,
       statusLabel:
         stage === "analyzing"
-          ? "ANALISANDO"
+          ? "ANALISANDO..."
           : stage === "done"
-            ? result?.approved
-              ? "CAPTURA APROVADA"
-              : "CAPTURA REPROVADA"
+            ? result?.ai
+              ? `SINAL GERAL: ${result.ai.geral.sinal}`
+              : result?.report
+                ? `SINAL: ${result.report.sinal}`
+                : "ANÁLISE CONCLUÍDA"
             : stage === "ready"
-              ? "PRÉ-ANÁLISE PRONTA"
+              ? "PRONTO PARA ANALISAR"
               : "SISTEMA PRONTO",
       quality: imageData?.metrics.quality ?? null,
       approved: result?.approved ?? null,
+      ai: result?.ai ?? null,
     };
     state.root.render(
-      <PipPanel snapshot={snapshot} onCapture={captureFrame} onClose={closePip} />,
+      <PipPanel
+        snapshot={snapshot}
+        muted={speechMuted}
+        onToggleMute={() => setSpeechMuted((v) => !v)}
+        onSpeak={() => {
+          const ai = result?.ai;
+          const fmt = (s: Sinal | string | null | undefined) =>
+            s === "COMPRA" ? "compra" : s === "VENDA" ? "venda" : "sem entrada";
+          if (ai) {
+            speak(
+              `Sinal geral: ${fmt(ai.geral.sinal)}. Groq: ${fmt(ai.groq?.sinal)}. Gemini: ${fmt(ai.gemini?.sinal)}.`,
+              false,
+            );
+          } else if (result?.report) {
+            speak(`Sinal: ${fmt(result.report.sinal)}.`, false);
+          } else {
+            speak("Ainda não há análise para anunciar.", false);
+          }
+        }}
+        onCapture={captureFrame}
+        onClose={closePip}
+      />,
     );
-  }, [activeAsset, stage, result, imageData, captureFrame, closePip]);
+  }, [activeAsset, stage, result, imageData, captureFrame, closePip, speechMuted]);
 
   const openPip = useCallback(async () => {
     if (pipRef.current) {
@@ -327,58 +374,126 @@ export function App() {
     renderPipContent();
   });
 
-  const runAnalysis = useCallback(() => {
-    if (!imageData || stage !== "ready") return;
-    setStage("analyzing");
-    setPipelineIndex(0);
-    let step = 0;
-    const tick = () => {
-      step += 1;
-      if (step < PIPELINE_STEPS.length) {
-        setPipelineIndex(step);
-        timerRef.current = window.setTimeout(tick, 430);
-      } else {
-        // motor Jarvis adaptado: extrai candles dos pixels e gera o sinal
-        void (async () => {
-          let report = null;
-          try {
-            const img = await loadImage(imageData.url);
-            const out = analyzePrint({
-              image: img,
-              assetName: activeAsset.name,
-              horario: formatClock(new Date(), timeZone, use24h),
-              imageQuality: imageData.metrics.quality,
-              rules,
+  const performAnalysis = useCallback(
+    (data: ImageData) => {
+      setStage("analyzing");
+      setPipelineIndex(0);
+      let step = 0;
+      const tick = () => {
+        step += 1;
+        if (step < PIPELINE_STEPS.length) {
+          setPipelineIndex(step);
+          timerRef.current = window.setTimeout(tick, 360);
+        } else {
+          void (async () => {
+            const horario = formatClock(new Date(), timeZone, use24h);
+
+            // base local (contexto auxiliar — qualidade não pesa mais como portão)
+            let report = null;
+            let img: HTMLImageElement | null = null;
+            try {
+              img = await loadImage(data.url);
+              const out = analyzePrint({
+                image: img,
+                assetName: activeAsset.name,
+                horario,
+                imageQuality: data.metrics.quality,
+                rules,
+              });
+              report = out.report;
+            } catch {
+              report = null;
+            }
+
+            // IAs multimodais em paralelo (Groq + Gemini via /api/analyze)
+            let ai: AiConsensus | null = null;
+            try {
+              const image = img ? imgToDataUrl(img) : "";
+              if (!image) throw new Error("sem imagem");
+              ai = await requestAiAnalysis({
+                image,
+                asset: activeAsset.name,
+                horario,
+                local: report
+                  ? {
+                      estrutura: report.estrutura.detail,
+                      fluxo: report.fluxo.detail,
+                      aceleracao: report.aceleracao.detail,
+                      desaceleracao: report.desaceleracao,
+                      toposFundos: report.toposEFundos,
+                      contexto: report.contexto.detail,
+                      nota: report.nota,
+                    }
+                  : undefined,
+              });
+            } catch (e) {
+              pushToast(
+                `${(e as Error).message.slice(0, 80)} — usando só o motor local.`,
+                "error",
+              );
+            }
+
+            const record = makeRecord({
+              asset: activeAsset,
+              fileName: data.name,
+              metrics: data.metrics,
+              thumbnail: data.thumbnail,
+              report,
+              ai,
             });
-            report = out.report;
-          } catch {
-            report = null;
-          }
-          const record = makeRecord({
-            asset: activeAsset,
-            fileName: imageData.name,
-            metrics: imageData.metrics,
-            thumbnail: imageData.thumbnail,
-            report,
-          });
-          setResult(record);
-          setStage("done");
-          setHistory((prev) => [record, ...prev].slice(0, 12));
-          if (report) {
+            setResult(record);
+            setStage("done");
+            setHistory((prev) => [record, ...prev].slice(0, 12));
+
+            const geral: Sinal =
+              ai?.geral.sinal ?? report?.sinal ?? "SEM ENTRADA";
             pushToast(
-              report.sinal === "SEM ENTRADA"
-                ? "Análise concluída: SEM ENTRADA — confira os motivos."
-                : `Sinal: ${report.sinal} — nota ${report.nota}/100.`,
-              report.sinal === "SEM ENTRADA" ? "info" : "success",
+              geral === "SEM ENTRADA"
+                ? ai
+                  ? `Análise das IAs: SEM ENTRADA — ${ai.geral.motivo}`
+                  : "Análise local: SEM ENTRADA — confira os motivos."
+                : `Sinal geral: ${geral} · nota ${ai?.geral.nota ?? report?.nota ?? 0}/100.`,
+              geral === "SEM ENTRADA" ? "info" : "success",
             );
-          } else {
-            pushToast("Análise concluída sem relatório.", "info");
-          }
-        })();
-      }
-    };
-    timerRef.current = window.setTimeout(tick, 430);
-  }, [imageData, stage, activeAsset, pushToast, timeZone, use24h, rules]);
+
+            // anuncia os sinais (modo PIP — sem precisar abrir o site)
+            const fmt = (s: Sinal | string | null | undefined) =>
+              s === "COMPRA" ? "compra" : s === "VENDA" ? "venda" : "sem entrada";
+            if (ai) {
+              speak(
+                `Análise concluída. Sinal geral: ${fmt(ai.geral.sinal)}. Groq: ${fmt(ai.groq?.sinal)}. Gemini: ${fmt(ai.gemini?.sinal)}.`,
+                speechMuted,
+              );
+            } else if (report) {
+              speak(`Análise concluída. Sinal local: ${fmt(report.sinal)}.`, speechMuted);
+            }
+          })();
+        }
+      };
+      timerRef.current = window.setTimeout(tick, 360);
+    },
+    [activeAsset, timeZone, use24h, rules, pushToast, speechMuted],
+  );
+
+  const startAnalysis = useCallback(async () => {
+    if (stage === "analyzing") return;
+
+    // 1) corta a captura automaticamente se o Vision estiver ao vivo
+    if (visionActive && videoRef.current && videoRef.current.videoWidth > 0) {
+      const blob = await captureFrameBlob();
+      if (blob) await acceptBlob(blob, "captura-vision.png");
+    }
+
+    const data = imageDataRef.current;
+    if (!data) {
+      pushToast("Envie um print ou ative o Modo Vision para analisar.", "error");
+      return;
+    }
+
+    // 2) tudo acontece no Modo PIP, sem confirmação
+    void openPip();
+    performAnalysis(data);
+  }, [stage, visionActive, captureFrameBlob, acceptBlob, performAnalysis, openPip, pushToast]);
 
   const handleFeedback = useCallback(
     (f: {
@@ -394,8 +509,8 @@ export function App() {
         id: `j-${Date.now().toString(36)}`,
         timestamp: Date.now(),
         assetName: result.assetName,
-        sinal: result.report?.sinal ?? "SEM ENTRADA",
-        nota: result.report?.nota ?? 0,
+        sinal: result.ai?.geral.sinal ?? result.report?.sinal ?? "SEM ENTRADA",
+        nota: result.ai?.geral.nota ?? result.report?.nota ?? 0,
         outcome: f.outcome,
         note: f.note,
         ruleText: rule?.text,
@@ -419,6 +534,7 @@ export function App() {
       if (prev) URL.revokeObjectURL(prev.url);
       return null;
     });
+    imageDataRef.current = null;
     setResult(null);
     setError(null);
     setStage("idle");
@@ -542,7 +658,7 @@ export function App() {
           visionActive={visionActive}
           videoRef={videoRef}
           onFile={handleFile}
-          onAnalyze={runAnalysis}
+          onAnalyze={() => void startAnalysis()}
           onReset={resetStage}
           onVisionToggle={() => void toggleVision()}
           onCaptureFrame={captureFrame}

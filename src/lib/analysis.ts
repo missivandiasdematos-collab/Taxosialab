@@ -6,6 +6,7 @@ export interface Asset {
 }
 
 import type { JarvisReport } from "./engine";
+import type { AiConsensus } from "./ai";
 
 export const ASSETS: Asset[] = [
   { id: "general", name: "Análise Geral", symbol: "GLOBAL", icon: "pulse" },
@@ -44,6 +45,7 @@ export interface AnalysisRecord {
   approved: boolean;
   reasons: string[];
   report: JarvisReport | null;
+  ai: AiConsensus | null;
   thumbnail: string;
 }
 
@@ -225,6 +227,7 @@ export function makeRecord(input: {
   metrics: Metrics;
   thumbnail: string;
   report: JarvisReport | null;
+  ai?: AiConsensus | null;
 }): AnalysisRecord {
   const checks = buildChecks(input.metrics);
   const approved = input.metrics.quality >= 62;
@@ -239,6 +242,7 @@ export function makeRecord(input: {
     approved,
     reasons: buildReasons(checks, approved),
     report: input.report,
+    ai: input.ai ?? null,
     thumbnail: input.thumbnail,
   };
 }

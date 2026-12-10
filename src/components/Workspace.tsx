@@ -170,7 +170,7 @@ export function Workspace({
             <div className="btn-row">
               <button className="btn btn-primary" onClick={onAnalyze}>
                 <Sparkles size={16} />
-                Iniciar pré-análise
+                Analisar com IA
               </button>
               <button className="btn btn-ghost" onClick={onOpenPip}>
                 <PictureInPicture2 size={16} />

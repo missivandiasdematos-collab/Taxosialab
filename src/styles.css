@@ -2047,3 +2047,141 @@ img {
     grid-template-columns: 1fr;
   }
 }
+
+/* IA multimodal (Groq + Gemini) */
+.ai-panel {
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid rgba(124, 58, 237, 0.4);
+  border-radius: 16px;
+  background: rgba(124, 58, 237, 0.08);
+}
+.ai-geral {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 0 4px;
+}
+.ai-geral-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ai-nota {
+  font-size: 12px;
+  color: var(--muted);
+}
+.ai-motivo {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--text);
+}
+.ai-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+.ai-verdict {
+  border: 1px solid rgba(168, 85, 247, 0.3);
+  border-radius: 14px;
+  padding: 12px;
+  background: rgba(7, 3, 14, 0.5);
+}
+.ai-verdict-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+.ai-just {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ai-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.ai-note {
+  margin-top: 8px;
+  padding: 8px 10px;
+}
+.ai-modelo {
+  margin: 8px 0 0;
+  font-size: 10px;
+  color: var(--muted);
+  opacity: 0.75;
+}
+
+/* PIP — sinais */
+.pip-signals {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+}
+.pip-signal-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pip-signal-row.geral {
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(168, 85, 247, 0.25);
+}
+.pip-signal-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 62px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.pip-signal {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.pip-buy {
+  background: rgba(16, 185, 129, 0.18);
+  color: var(--approved);
+  border: 1px solid rgba(16, 185, 129, 0.5);
+}
+.pip-sell {
+  background: rgba(217, 70, 239, 0.18);
+  color: #f0abfc;
+  border: 1px solid rgba(217, 70, 239, 0.5);
+}
+.pip-wait {
+  background: rgba(168, 85, 247, 0.12);
+  color: var(--purple-2);
+  border: 1px solid rgba(168, 85, 247, 0.4);
+}
+.pip-signal-nota {
+  font-size: 10px;
+  color: var(--muted);
+}
+.pip-motivo {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+.pip-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pip-actions .btn {
+  flex: 1;
+  min-height: 40px;
+}

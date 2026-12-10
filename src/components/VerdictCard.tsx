@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { AlertTriangle, BookOpen, Check, ShieldCheck, TrendingDown, TrendingUp, X } from "lucide-react";
+import { AlertTriangle, BookOpen, Bot, Check, ShieldCheck, TrendingDown, TrendingUp, X, Zap } from "lucide-react";
 import type { AnalysisRecord } from "../lib/analysis";
+import type { AiConsensus } from "../lib/ai";
 import type { JarvisReport, Sinal } from "../lib/engine";
 
 function Meter({ label, value }: { label: string; value: number }) {
@@ -130,6 +131,7 @@ function FeedbackForm({ disabled, onFeedback }: FeedbackFormProps) {
 
 interface VerdictCardProps {
   record: AnalysisRecord;
+  ai?: AiConsensus | null;
   feedbackDone: boolean;
   onFeedback: (f: {
     outcome: "WIN" | "LOSS";
@@ -138,9 +140,87 @@ interface VerdictCardProps {
   }) => void;
 }
 
-export function VerdictCard({ record, feedbackDone, onFeedback }: VerdictCardProps) {
+function AiPanel({ ai }: { ai: AiConsensus }) {
+  const verdicts = [
+    { key: "groq", label: "GROQ", v: ai.groq },
+    { key: "gemini", label: "GEMINI", v: ai.gemini },
+  ];
+  return (
+    <div className="ai-panel">
+      <div className="side-card-title">
+        <Bot size={14} />
+        Parecer das IAs multimodais
+      </div>
+
+      <div className="ai-geral">
+        <span className="signal-label">
+          <Zap size={13} /> SINAL GERAL
+        </span>
+        <div className="ai-geral-right">
+          <span className={sinalClass(ai.geral.sinal)}>
+            {sinalIcon(ai.geral.sinal)}
+            {ai.geral.sinal}
+          </span>
+          <span className="ai-nota">nota {ai.geral.nota} · confiança {ai.geral.confianca}%</span>
+        </div>
+      </div>
+      <p className="ai-motivo">{ai.geral.motivo}</p>
+
+      <div className="ai-grid">
+        {verdicts.map(({ key, label, v }) => (
+          <div key={key} className="ai-verdict">
+            <div className="ai-verdict-head">
+              <strong>{label}</strong>
+              {v?.ok ? (
+                <span className={sinalClass(v.sinal)}>{v.sinal}</span>
+              ) : (
+                <span className="badge badge-wait">ERRO</span>
+              )}
+            </div>
+            {v?.ok ? (
+              <>
+                <p className="ai-just">{v.justificativa}</p>
+                <div className="ai-meta">
+                  <span>nota {v.nota}</span>
+                  <span>confiança {v.confianca}%</span>
+                  <span>{v.timeframeEstimado}</span>
+                  <span>expiração {v.expiracaoSugerida}</span>
+                </div>
+                {v.aumenta.length > 0 && (
+                  <div className="note-block note-up ai-note">
+                    <div className="note-title">AUMENTA</div>
+                    <ul className="reasons">{v.aumenta.map((t) => <li key={t}>{t}</li>)}</ul>
+                  </div>
+                )}
+                {v.reduz.length > 0 && (
+                  <div className="note-block note-down ai-note">
+                    <div className="note-title">REDUZ</div>
+                    <ul className="reasons">{v.reduz.map((t) => <li key={t}>{t}</li>)}</ul>
+                  </div>
+                )}
+                <p className="ai-modelo">{v.modelo}</p>
+              </>
+            ) : (
+              <p className="ai-just">{v?.erro ?? "Sem resposta desta IA."}</p>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function VerdictCard({ record, ai: aiProp, feedbackDone, onFeedback }: VerdictCardProps) {
   const r: JarvisReport | null = record.report;
-  if (!r) return null;
+  const ai = aiProp ?? record.ai ?? null;
+  if (!r && !ai) return null;
+  if (!r) {
+    return (
+      <section className="verdict-card">
+        <AiPanel ai={ai!} />
+      </section>
+    );
+  }
 
   const rows: Array<{ label: string; value: string; sub?: string }> = [
     { label: "ATIVO", value: r.ativo },
@@ -249,6 +329,8 @@ export function VerdictCard({ record, feedbackDone, onFeedback }: VerdictCardPro
         </div>
         <p className="disclaimer">{r.vereditoFinal}</p>
       </div>
+
+      {ai && <AiPanel ai={ai} />}
 
       <FeedbackForm disabled={feedbackDone} onFeedback={onFeedback} />
 

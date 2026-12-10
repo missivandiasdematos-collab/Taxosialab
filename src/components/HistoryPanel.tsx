@@ -30,7 +30,7 @@ export function HistoryPanel({ items, timeZone, onClear }: HistoryPanelProps) {
       ) : (
         <div className="hist-list">
           {items.map((item) => {
-            const sinal = item.report?.sinal ?? "SEM ENTRADA";
+            const sinal = item.ai?.geral.sinal ?? item.report?.sinal ?? "SEM ENTRADA";
             const nota = item.report?.nota ?? 0;
             const cls =
               sinal === "COMPRA" ? "hist-badge ok" : sinal === "VENDA" ? "hist-badge venda" : "hist-badge wait";
