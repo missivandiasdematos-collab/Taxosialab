@@ -2180,6 +2180,11 @@ img {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+.pip-actions .btn-primary {
+  flex: 1 1 100%;
+  order: -1;
 }
 .pip-actions .btn {
   flex: 1;

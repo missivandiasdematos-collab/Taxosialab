@@ -275,6 +275,10 @@ export function App() {
 
   /* ---------- Modo PIP (janela flutuante) ---------- */
 
+  const startAnalysisRef = useRef<(opts?: { useExisting?: boolean }) => Promise<void>>(
+    async () => undefined,
+  );
+
   const closePip = useCallback(() => {
     pipRef.current?.win.close();
   }, []);
@@ -306,6 +310,8 @@ export function App() {
       <PipPanel
         snapshot={snapshot}
         muted={speechMuted}
+        analyzing={stage === "analyzing"}
+        onAnalyze={() => void startAnalysisRef.current({ useExisting: true })}
         onToggleMute={() => setSpeechMuted((v) => !v)}
         onSpeak={() => {
           const ai = result?.ai;
@@ -484,11 +490,18 @@ export function App() {
     [activeAsset, timeZone, use24h, rules, pushToast, speechMuted],
   );
 
-  const startAnalysis = useCallback(async () => {
+  const startAnalysis = useCallback(async (opts?: { useExisting?: boolean }) => {
     if (stage === "analyzing") return;
 
     // 1) corta a captura automaticamente se o Vision estiver ao vivo
-    if (visionActive && videoRef.current && videoRef.current.videoWidth > 0) {
+    //    (no PIP, se você já capturou manualmente, usa a sua captura)
+    const hasImage = imageDataRef.current !== null;
+    const autoCapture =
+      visionActive &&
+      videoRef.current &&
+      videoRef.current.videoWidth > 0 &&
+      !(opts?.useExisting && hasImage);
+    if (autoCapture) {
       const blob = await captureFrameBlob();
       if (blob) await acceptBlob(blob, "captura-vision.png");
     }
@@ -503,6 +516,8 @@ export function App() {
     void openPip();
     performAnalysis(data);
   }, [stage, visionActive, captureFrameBlob, acceptBlob, performAnalysis, openPip, pushToast]);
+
+  startAnalysisRef.current = startAnalysis;
 
   const handleFeedback = useCallback(
     (f: {

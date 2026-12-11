@@ -16,9 +16,11 @@ export interface PipSnapshot {
 interface PipPanelProps {
   snapshot: PipSnapshot;
   muted: boolean;
+  analyzing: boolean;
   onToggleMute: () => void;
   onSpeak: () => void;
   onCapture: () => void;
+  onAnalyze: () => void;
   onClose: () => void;
 }
 
@@ -29,7 +31,7 @@ function sinalBadge(sinal: Sinal | string | null | undefined) {
   return <span className={cls}>{s}</span>;
 }
 
-export function PipPanel({ snapshot, muted, onToggleMute, onSpeak, onCapture, onClose }: PipPanelProps) {
+export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, onCapture, onAnalyze, onClose }: PipPanelProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -107,8 +109,16 @@ export function PipPanel({ snapshot, muted, onToggleMute, onSpeak, onCapture, on
       </div>
 
       <div className="pip-actions">
+        <button
+          className="btn btn-primary"
+          onClick={onAnalyze}
+          disabled={analyzing || (!snapshot.stream && !snapshot.imageUrl)}
+        >
+          <Zap size={14} />
+          {analyzing ? "Analisando..." : "Analisar com IA"}
+        </button>
         {snapshot.stream && (
-          <button className="btn btn-primary" onClick={onCapture}>
+          <button className="btn btn-ghost" onClick={onCapture} disabled={analyzing}>
             <Camera size={14} />
             Capturar
           </button>
