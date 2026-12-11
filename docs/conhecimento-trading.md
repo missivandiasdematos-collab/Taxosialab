@@ -213,3 +213,48 @@ importado).
 - Gestão de banca "banca toda"/alavancagem → risco pessoal, fora do escopo de análise;
 - Conteúdo de preparação mental/religioso → já coberto pelo feedback/journal do app;
 - Seleção por payout (%) → o CAP 0 do sistema já manda ignorar payout.
+
+---
+
+## Pesquisa complementar (web, dez/2026) — NÃO são os livros 1–3
+
+Fontes pesquisadas para fechar lacunas (indicadores e estrutura moderna). Marcadas à parte
+para não confundir com os materiais do usuário.
+
+### A. RSI, MACD e médias móveis em scalping/binárias (síntese de 5 fontes)
+- **RSI/MACD medem o mesmo preço** — usar um como primário e o outro só como confirmação;
+  contar como UMA família de evidência (valida a regra de sem dupla contagem).
+- **RSI em tendência**: o extremo (70/30) NÃO é venda/compra — "RSI pode ficar acima de 70
+  a perna inteira; quem vendeu 'porque 70' foi atropelado". O que importa: a **banda do 50**
+  (alta segura 40–80; baixa 20–60) e a QUEBRA dessa banda. RSI(9) para scalping M5; RSI(14)
+  para leitura de divergência.
+- **Divergência regular** (preço HH + oscilador LH) = aviso de reversão, **nunca gatilho**:
+  em tendência forte pode persistir por vários swings. Condições para valer: swings limpos
+  (≥8–10 barras, picos ≥2 barras de separação, diferença do RSI ≥3–5 pontos), alinhada com
+  NÍVEL estrutural (swing anterior, número redondo, máxima da sessão), + confirmação de
+  preço (engolimento/rejeição ou quebra do último contra-swing). **Divergência oculta**
+  (preço HL + oscilador LL no pullback) = CONTINUAÇÃO da tendência — preferível em trends.
+- **MACD (12/26/9; 8/21 ou 5/13 no M5)**: crossover confirma TARDE demais para entrada —
+  serve como estado de tendência; **cruzamento da linha zero = virada real de momentum**;
+  histograma encolhendo = desaceleração; em lateral (MACD oscilando no zero) ignorar MACD.
+  Divergência no histograma + vela de reversão em nível-chave = setup; entrar no fechamento
+  da vela confirmadora.
+- **Médias móveis (8/21, 20/50)**: crossover atrasa no curto prazo — nunca gatilho
+  isolado, só confirmação de tendência já vista na estrutura; MA = suporte/resistência
+  dinâmica (pullback à MA em tendência = zona de entrada); distância da MA não é veto.
+
+### B. Estrutura moderna de preço — sweeps, BOS/CHoCH, order blocks, FVG (síntese de 3 fontes)
+- **BOS (break of structure)**: fechamento do CORPO além do swing na direção da tendência
+  = continuação confirmada. Wick que fura e volta NÃO é rompimento.
+- **Sweep de liquidez**: wick fura nível óbio (topos/fundos iguais, swing anterior) e o
+  corpo fecha de volta DENTRO = caça a stops → combustível de reversão. Rompimento
+  genuíno = corpo fecha além, segura, e vem continuidade (3+ velas).
+- **CHoCH/MSS (change of character)**: primeiro fechamento CONTRA a tendência (ex.: abaixo
+  do último fundo mais alto em alta) = AVISO PRÉVIO, não reversão confirmada — primeiro
+  contra-movimento costuma falhar. Vale muito mais quando vem logo APÓS um sweep de
+  liquidez relevante e COM DESLOCAMENTO (velas fortes consecutivas que fecham além).
+- **Order block**: última vela de cor oposta antes de um deslocamento forte; o reteste da
+  zona gera reação; se a zona for rompida, vira "block" oposto (presos do lado errado).
+- **FVG (desequilíbrio)**: pavios das velas 1 e 3 não se sobrepõem — preço passou rápido
+  demais; reteste é comum.
+- Regra-mestra: operar sweeps de curto prazo NO SENTIDO do fluxo do timeframe maior.

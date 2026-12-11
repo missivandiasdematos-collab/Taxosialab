@@ -85,6 +85,12 @@ export function PipPanel({ snapshot, muted, onToggleMute, onSpeak, onCapture, on
           {ai?.gemini?.ok && <span className="pip-signal-nota">nota {ai.gemini.nota}</span>}
         </div>
         {ai && <p className="pip-motivo">{ai.geral.motivo}</p>}
+        {ai?.groq?.ok || ai?.gemini?.ok ? (
+          <p className="pip-motivo">
+            TF {(ai.groq?.ok ? ai.groq.timeframeEstimado : ai.gemini?.timeframeEstimado) ?? "—"} ·
+            expiração {(ai.groq?.ok ? ai.groq.expiracaoSugerida : ai.gemini?.expiracaoSugerida) ?? "—"}
+          </p>
+        ) : null}
       </div>
 
       <div className="pip-rows">

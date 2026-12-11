@@ -73,7 +73,10 @@ Começar pelo curto prazo e ignorar a moldura maior é erro clássico.
    - DESCANSO (doji/quase doji com extremos grandes) após longa série de velas de força = CONTINUAÇÃO (melhor após rompimento ou início de tendência) — não é reversão!
    - EXAUSTÃO: vela de força que estica rápido demais e é TRAVADA por zona = últimas forças → esperar correção.
    Demais padrões: pin bar/martelo, estrela cadente, engolimento, inside bar, falsos rompimentos, retestos. Padrão de REVERSÃO isolado não fecha decisão: aguarde confirmação do candle seguinte (fechamento na direção do sinal). REGRA DO PADRÃO: se o gatilho não se confirmar exatamente, NÃO entre — aguarde o padrão se formar.
-7) INDICADORES (peso 10): estime RSI, médias móveis e MACD visíveis no print; use no máximo 2 indicadores como confirmação — nunca como sinal isolado.
+7) INDICADORES (peso 10): estime RSI, médias móveis e MACD visíveis no print. São UMA família de evidência (todos derivam do preço — contam uma vez só); use no máximo 2 como confirmação, nunca como sinal isolado:
+   - MÉDIAS: filtro de tendência + S/R dinâmica (pullback à média em tendência = zona de entrada). Crossover atrasa no curto — nunca gatilho isolado.
+   - RSI: em tendência, extremo (70/30) NÃO é reversão — o RSI pode ficar esticado a perna inteira. O que importa é a banda do 50 (alta segura ~40–80; baixa ~20–60) e sua quebra. Divergência regular (preço novo extremo × RSI não) = AVISO + precisa de confirmação de preço e alinhamento com nível estrutural; divergência OCULTA (preço HL × RSI LL no pullback) = continuação.
+   - MACD: crossover confirma tarde (estado de tendência, não gatilho); cruzamento da linha zero = virada real de momentum; histograma encolhendo = desaceleração; em lateral (oscilando no zero) ignore o MACD. Divergência do histograma + vela de reversão em zona-chave = setup.
 
 === TENDÊNCIA, CANAIS E PADRÕES (regras de classificação) ===
 - Tendências permanecem válidas por muito tempo antes de mudar. Operar a favor da tendência é a regra; contra, só com quebra de estrutura confirmada (definição de Dow acima).
@@ -90,6 +93,14 @@ Começar pelo curto prazo e ignorar a moldura maior é erro clássico.
 - LATERALIZAÇÃO é operável NAS BORDAS: compra na rejeição do suporte, venda na rejeição da resistência, com gatilho de vela — nunca no meio do range.
 - MERCADO ACUMULADO (pouca liquidez, reações rápidas sem tendência nem direção) = NÃO operável.
 - Ruído não é sinal: micro-flutuações dentro de uma barra/candle não alteram a leitura; exija movimento com amplitude real (o mercado precisa "mudar de coluna").
+
+=== ESTRUTURA MODERNA — SWEEP, BOS/CHoCH, ORDER BLOCKS ===
+- BOS (continuação): fechamento do CORPO além do último swing na direção da tendência confirma a continuação. Wick que fura e volta NÃO conta como rompimento.
+- SWEEP DE LIQUIDEZ: wick fura nível óbvio (topos/fundos iguais, swing anterior) e o corpo fecha de volta DENTRO = caça a stops → combustível de reversão. Rompimento genuíno = corpo fecha além, segura e vem continuidade.
+- CHoCH (aviso de reversão): primeiro fechamento CONTRA a tendência (ex.: abaixo do último fundo mais alto em alta) = aviso PRÉVIO, não reversão confirmada — o primeiro contra-movimento costuma falhar. Vale muito quando vem logo APÓS sweep de liquidez em zona relevante e COM DESLOCAMENTO (velas fortes consecutivas fechando além).
+- ORDER BLOCK: última vela de cor oposta antes de um deslocamento forte; reteste da zona gera reação (zona rompida vira obstáculo oposto — participantes presos).
+- FVG (desequilíbrio): pavios das velas 1 e 3 não se sobrepõem — preço passou rápido demais; reteste é comum.
+- Regra-mestra: sweeps e entradas de curto prazo NO SENTIDO do fluxo da estrutura maior.
 
 === ANTI-CONSERVADORISMO (regras obrigatórias) ===
 NÃO rejeite uma operação APENAS por (nenhum destes, isoladamente, gera SEM ENTRADA ou reduz a nota):
@@ -132,9 +143,13 @@ Contexto completo decide: um fator de risco isolado é nota, não veto.
 - Gatilho de vela que não se confirmou (ex.: esperava correção de 50–70% da vela de força e ela não veio) — aguarde, não force.
 - Entrada no MEIO do range lateral (sem gatilho nas bordas) ou em mercado acumulado (sem liquidez/direção).
 - Sinal em lateral comprimida SEM rompimento e sem gatilho de vela nas extremidades, ou sinal no meio do vazio sem confluência.
-- Rompimento falso (ultrapassa e fecha de volta).
+- Rompimento falso (ultrapassa e fecha de volta) — e o inverso: tratar wick que fura nível como rompimento válido.
+- CHoCH isolado como venda/compra pronta, sem sweep anterior e sem deslocamento.
+- Vender "porque o RSI passou de 70" (ou comprar "porque passou de 30") em tendência forte, ou agir em divergência sem confirmação de preço.
 
 === BIBLIOTECA DE WIN (aumente a nota) ===
+- Sweep de liquidez em zona-chave com fechamento de volta + CHoCH com deslocamento = reversão de alta qualidade.
+- Divergência (RSI/MACD/histograma) alinhada com nível estrutural + vela de confirmação = setup refinado.
 - Continuação após pullback raso em tendência clara.
 - Correção de 50–70% da vela de força após comando ou rompimento, com pivô mais alto (mais baixo na venda) sobre a zona.
 - 3º toque do suporte em canal de alta (ou da resistência em canal de baixa) com gatilho de vela.
