@@ -200,7 +200,11 @@ export function App() {
 
   const handleFile = useCallback(
     (file: File) => {
-      void acceptBlob(file, file.name);
+      // upload já vai direto: lê a imagem e analisa sem confirmação
+      void (async () => {
+        const data = await acceptBlob(file, file.name);
+        if (data) await startAnalysisRef.current();
+      })();
     },
     [acceptBlob],
   );
@@ -262,21 +266,14 @@ export function App() {
   }, []);
 
   const captureFrame = useCallback(() => {
-    void (async () => {
-      const blob = await captureFrameBlob();
-      if (!blob) {
-        pushToast("Nenhum quadro disponível para captura.", "error");
-        return;
-      }
-      await acceptBlob(blob, "captura-vision.png");
-    })();
-  }, [captureFrameBlob, acceptBlob, pushToast]);
+    // 2 em 1 (novo): capturar já corta um quadro novo e analisa em seguida
+    void startAnalysisRef.current();
+  }, []);
 
   /* ---------- Modo PIP (janela flutuante) ---------- */
 
-  const startAnalysisRef = useRef<(opts?: { useExisting?: boolean }) => Promise<void>>(
-    async () => undefined,
-  );
+  const startAnalysisRef = useRef<() => Promise<void>>(async () => undefined);
+  const resultRef = useRef<HTMLDivElement>(null);
 
   const closePip = useCallback(() => {
     pipRef.current?.win.close();
@@ -311,7 +308,7 @@ export function App() {
         snapshot={snapshot}
         muted={speechMuted}
         analyzing={stage === "analyzing"}
-        onAnalyze={() => void startAnalysisRef.current({ useExisting: true })}
+        onCaptureAnalyze={() => void startAnalysisRef.current()}
         onToggleMute={() => setSpeechMuted((v) => !v)}
         onSpeak={() => {
           const fmt = (s: Sinal | string | null | undefined) =>
@@ -322,7 +319,6 @@ export function App() {
             speak("Ainda não há análise para anunciar.", false);
           }
         }}
-        onCapture={captureFrame}
         onClose={closePip}
       />,
     );
@@ -438,18 +434,14 @@ export function App() {
     [activeAsset, timeZone, use24h, rules, pushToast, speechMuted],
   );
 
-  const startAnalysis = useCallback(async (opts?: { useExisting?: boolean }) => {
+  const startAnalysis = useCallback(async () => {
     if (stage === "analyzing") return;
 
-    // 1) corta a captura automaticamente se o Vision estiver ao vivo
-    //    (no PIP, se você já capturou manualmente, usa a sua captura)
-    const hasImage = imageDataRef.current !== null;
-    const autoCapture =
-      visionActive &&
-      videoRef.current &&
-      videoRef.current.videoWidth > 0 &&
-      !(opts?.useExisting && hasImage);
-    if (autoCapture) {
+    // sempre corta um quadro NOVO quando o Vision está ao vivo
+    // (captura = análise automática; nada de reciclar o recorte antigo)
+    const live =
+      visionActive && videoRef.current && videoRef.current.videoWidth > 0;
+    if (live) {
       const blob = await captureFrameBlob();
       if (blob) await acceptBlob(blob, "captura-vision.png");
     }
@@ -460,12 +452,24 @@ export function App() {
       return;
     }
 
-    // 2) tudo acontece no Modo PIP, sem confirmação
+    // tudo acontece no Modo PIP, sem confirmação
     void openPip();
     performAnalysis(data);
   }, [stage, visionActive, captureFrameBlob, acceptBlob, performAnalysis, openPip, pushToast]);
 
   startAnalysisRef.current = startAnalysis;
+
+  // resultado pronto → desce suave até o veredito ("já vai direto")
+  useEffect(() => {
+    if (stage === "done" && result) {
+      resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [stage, result]);
+
+  const showRecord = useCallback((item: AnalysisRecord) => {
+    setResult(item);
+    setStage("done");
+  }, []);
 
   const handleFeedback = useCallback(
     (f: {
@@ -566,7 +570,7 @@ export function App() {
             now={now}
           />
 
-          <HistoryPanel items={history} timeZone={timeZone} onClear={clearHistory} />
+          <HistoryPanel items={history} timeZone={timeZone} onClear={clearHistory} onSelect={showRecord} />
 
           <EvolutionPanel
             entries={journal}
@@ -638,11 +642,13 @@ export function App() {
         />
 
         {stage === "done" && result && (
-          <VerdictCard
-            record={result}
-            feedbackDone={!!feedbackDone[result.id]}
-            onFeedback={handleFeedback}
-          />
+          <div ref={resultRef} className="result-anchor">
+            <VerdictCard
+              record={result}
+              feedbackDone={!!feedbackDone[result.id]}
+              onFeedback={handleFeedback}
+            />
+          </div>
         )}
       </main>
 

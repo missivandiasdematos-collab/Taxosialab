@@ -77,7 +77,7 @@ export function Workspace({
           <div className="btn-row">
             <button className="btn btn-primary" onClick={onCaptureFrame}>
               <Camera size={16} />
-              Capturar quadro
+              Capturar e analisar
             </button>
             <button className="btn btn-ghost" onClick={onOpenPip}>
               <PictureInPicture2 size={16} />

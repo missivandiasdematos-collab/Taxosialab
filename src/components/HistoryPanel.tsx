@@ -7,9 +7,10 @@ interface HistoryPanelProps {
   items: AnalysisRecord[];
   timeZone: string;
   onClear: () => void;
+  onSelect?: (item: AnalysisRecord) => void;
 }
 
-export function HistoryPanel({ items, timeZone, onClear }: HistoryPanelProps) {
+export function HistoryPanel({ items, timeZone, onClear, onSelect }: HistoryPanelProps) {
   return (
     <section className="side-card hist-card">
       <div className="hist-head">
@@ -35,7 +36,13 @@ export function HistoryPanel({ items, timeZone, onClear }: HistoryPanelProps) {
             const cls =
               sinal === "COMPRA" ? "hist-badge ok" : sinal === "VENDA" ? "hist-badge venda" : "hist-badge wait";
             return (
-              <div key={item.id} className="hist-item">
+              <button
+                key={item.id}
+                type="button"
+                className={`hist-item${onSelect ? " hist-item-clickable" : ""}`}
+                onClick={() => onSelect?.(item)}
+                aria-label={`Ver análise de ${item.assetName}`}
+              >
                 {item.thumbnail ? (
                   <img className="hist-thumb" src={item.thumbnail} alt="" />
                 ) : (
@@ -48,7 +55,7 @@ export function HistoryPanel({ items, timeZone, onClear }: HistoryPanelProps) {
                   </span>
                 </div>
                 <span className={cls}>{sinal === "SEM ENTRADA" ? "SEM" : sinal}</span>
-              </div>
+              </button>
             );
           })}
         </div>

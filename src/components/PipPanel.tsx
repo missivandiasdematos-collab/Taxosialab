@@ -20,8 +20,8 @@ interface PipPanelProps {
   analyzing: boolean;
   onToggleMute: () => void;
   onSpeak: () => void;
-  onCapture: () => void;
-  onAnalyze: () => void;
+  /** 2 em 1: captura um quadro novo e já analisa — sem confirmação. */
+  onCaptureAnalyze: () => void;
   onClose: () => void;
 }
 
@@ -32,7 +32,7 @@ function sinalBadge(sinal: Sinal | string | null | undefined) {
   return <span className={cls}>{s}</span>;
 }
 
-export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, onCapture, onAnalyze, onClose }: PipPanelProps) {
+export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, onCaptureAnalyze, onClose }: PipPanelProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -43,8 +43,10 @@ export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, on
     }
   }, [snapshot.stream]);
 
+  const canCapture = snapshot.stream || snapshot.imageUrl;
+
   return (
-    <div className="pip-card">
+    <div className={`pip-card${analyzing ? " pip-busy" : ""}`}>
       <div className="pip-head">
         <span className="pip-title">
           <PictureInPicture2 size={13} />
@@ -62,7 +64,7 @@ export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, on
         ) : snapshot.imageUrl ? (
           <img src={snapshot.imageUrl} alt="Captura em analise" />
         ) : (
-          <div className="pip-empty">Envie um print ou ative o Modo Vision para ver a captura aqui.</div>
+          <div className="pip-empty">Clique em Capturar para cortar o print e analisar na hora.</div>
         )}
       </div>
 
@@ -94,19 +96,23 @@ export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, on
       <div className="pip-actions">
         <button
           className="btn btn-primary"
-          onClick={onAnalyze}
-          disabled={analyzing || (!snapshot.stream && !snapshot.imageUrl)}
+          onClick={onCaptureAnalyze}
+          disabled={analyzing || !canCapture}
+          aria-label="Capturar print e analisar automaticamente"
         >
-          <Zap size={14} />
-          {analyzing ? "Analisando..." : "Analisar"}
+          {analyzing ? (
+            <>
+              <span className="spinner" aria-hidden="true" />
+              Analisando...
+            </>
+          ) : (
+            <>
+              {snapshot.stream ? <Camera size={14} /> : <Zap size={14} />}
+              {snapshot.stream ? "Capturar" : "Analisar"}
+            </>
+          )}
         </button>
-        {snapshot.stream && (
-          <button className="btn btn-ghost" onClick={onCapture} disabled={analyzing}>
-            <Camera size={14} />
-            Capturar
-          </button>
-        )}
-        <button className="btn btn-ghost" onClick={onSpeak}>
+        <button className="btn btn-ghost" onClick={onSpeak} disabled={!snapshot.sinal}>
           <Volume2 size={14} />
           Ouvir sinal
         </button>
@@ -118,6 +124,8 @@ export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, on
           Fechar
         </button>
       </div>
+
+      {analyzing && <div className="pip-scanline" aria-hidden="true" />}
     </div>
   );
 }
