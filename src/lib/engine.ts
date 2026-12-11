@@ -169,12 +169,14 @@ interface Hit {
 }
 
 export interface AnalyzeInput {
-  image: HTMLImageElement;
+  image?: HTMLImageElement;
   assetName: string;
   horario: string;
   imageQuality: number;
   rules: LearningRule[];
   timestamp?: number;
+  /** Injeção de leitura (testes/extração já feita) — se ausente, extrai da imagem. */
+  reading?: ChartReading;
 }
 
 export interface AnalyzeOutput {
@@ -184,7 +186,11 @@ export interface AnalyzeOutput {
 
 export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const timestamp = input.timestamp ?? Date.now();
-  const reading = extractCandles(input.image);
+  const reading =
+    input.reading ??
+    (input.image
+      ? extractCandles(input.image)
+      : ({ ok: false, reason: "Sem imagem para analisar.", candles: [], quality: 0 } as ChartReading));
   const ignorados = IGNORADOS;
 
   if (!reading.ok || reading.candles.length < 10) {
@@ -205,7 +211,7 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const tol = Math.max(0.6, atrVal * 0.55);
 
   /* ================= ESTRUTURA (peso 20) — Dow ================= */
-  const pv = pivots(closes, Math.max(0.8, atrVal * 1.1));
+  const pv = pivots(closes, Math.max(0.6, atrVal * 0.75));
   const highs = pv.filter((p) => p.type === "H");
   const lows = pv.filter((p) => p.type === "L");
   const hh = highs.length >= 2 && highs[highs.length - 1].v > highs[highs.length - 2].v;
@@ -216,6 +222,31 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const disp = closes[m - 1] - closes[0];
   const dispNorm = disp / rangeVal;
 
+  // inclinação (regressão linear) — tendência firme mesmo sem pivôs nítidos
+  let sx = 0;
+  let sy = 0;
+  let sxx = 0;
+  let sxy = 0;
+  for (let i = 0; i < m; i++) {
+    sx += i;
+    sy += closes[i];
+    sxx += i * i;
+    sxy += i * closes[i];
+  }
+  const slope = (m * sxy - sx * sy) / Math.max(1, m * sxx - sx * sx);
+  const slopeMove = (slope * (m - 1)) / rangeVal;
+  const ybar = sy / m;
+  let ssTot = 0;
+  let ssRes = 0;
+  for (let i = 0; i < m; i++) {
+    const yhat = ybar + slope * (i - sx / m);
+    ssTot += (closes[i] - ybar) ** 2;
+    ssRes += (closes[i] - yhat) ** 2;
+  }
+  const r2 = ssTot > 0 ? 1 - ssRes / ssTot : 0;
+  const slopeUp = slopeMove > 0.2 && r2 > 0.4;
+  const slopeDown = slopeMove < -0.2 && r2 > 0.4;
+
   // reversão de Dow: LH + quebra do fundo da correção anterior (espelhado para baixa)
   const lastLow = lows[lows.length - 1];
   const prevLow = lows[lows.length - 2];
@@ -224,8 +255,8 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const dowReversalDown = lh && !!prevLow && closes[m - 1] < prevLow.v;
   const dowReversalUp = hl && !!prevHigh && closes[m - 1] > prevHigh.v;
 
-  const trendUp = (hh && hl && disp > 0) || dowReversalUp;
-  const trendDown = (lh && ll && disp < 0) || dowReversalDown;
+  const trendUp = (hh && hl && disp > 0) || dowReversalUp || (slopeUp && disp > 0);
+  const trendDown = (lh && ll && disp < 0) || dowReversalDown || (slopeDown && disp < 0);
 
   // mercado ACUMULADO (pouca liquidez, sem direção) — não operável
   let flips = 0;
@@ -242,12 +273,12 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   let estruturaDetail: string;
   if (trendUp) {
     estruturaDir = 1;
-    estruturaScore = 54 + (hh ? 12 : 0) + (hl ? 12 : 0) + clamp(Math.abs(dispNorm) * 40, 0, 18);
-    estruturaDetail = `Tendência de alta — HH/HL${dowReversalUp ? " (reversão de Dow confirmada: rompeu o topo anterior)" : ""}. Deslocamento ${Math.round(Math.abs(dispNorm) * 100)}% do range.`;
+    estruturaScore = 54 + (hh ? 12 : 0) + (hl ? 12 : 0) + (slopeUp && !(hh && hl) ? 12 : 0) + clamp(Math.abs(dispNorm) * 40, 0, 18);
+    estruturaDetail = `Tendência de alta — ${hh && hl ? "HH/HL" : "inclinação firme (regressão)"}${dowReversalUp ? " (reversão de Dow confirmada: rompeu o topo anterior)" : ""}. Deslocamento ${Math.round(Math.abs(dispNorm) * 100)}% do range.`;
   } else if (trendDown) {
     estruturaDir = -1;
-    estruturaScore = 54 + (lh ? 12 : 0) + (ll ? 12 : 0) + clamp(Math.abs(dispNorm) * 40, 0, 18);
-    estruturaDetail = `Tendência de baixa — LH/LL${dowReversalDown ? " (reversão de Dow confirmada: rompeu o fundo anterior)" : ""}. Deslocamento ${Math.round(Math.abs(dispNorm) * 100)}% do range.`;
+    estruturaScore = 54 + (lh ? 12 : 0) + (ll ? 12 : 0) + (slopeDown && !(lh && ll) ? 12 : 0) + clamp(Math.abs(dispNorm) * 40, 0, 18);
+    estruturaDetail = `Tendência de baixa — ${lh && ll ? "LH/LL" : "inclinação firme (regressão)"}${dowReversalDown ? " (reversão de Dow confirmada: rompeu o fundo anterior)" : ""}. Deslocamento ${Math.round(Math.abs(dispNorm) * 100)}% do range.`;
   } else if (accumulated) {
     estruturaScore = 18;
     estruturaDetail = "Mercado acumulado — pouca liquidez, direção indefinida, reações rápidas sem tendência.";
