@@ -326,3 +326,48 @@ para não confundir com os materiais do usuário.
 | "Tendência forte ≠ entrada automática": padrão de reversão qualificado (peso ≥ 15) contra a tendência trava a entrada sem gatilho próprio | `engine.ts` (decisão) | martelo no fim da queda → SEM ENTRADA |
 
 **Harness ampliado: 15/15** (8 de extração + 7 de motor — 4 novos cenários de padrão, com leitura sintética direta para validar REGRAS sem ruído de pixel).
+
+---
+
+## Rodada 4b — por que prints "perfeitos" zeravam a extração (causa raiz real)
+
+O usuário enviou um gráfico perfeitamente legível e o app respondeu "Não
+identifiquei as velas" (extração 0%). O registro era local (localStorage) — sem
+a imagem no servidor — então a falha foi **reproduzida de verdade** no harness:
+dois cenários novos deram `velas 0/28 · q 0`, o mesmo erro.
+
+**Causa raiz:** qualquer linha atravessando todas as colunas do painel (média
+móvel sobre os candles, curvas de MACD/RSI, subpainel de volume) mantinha
+tinta em TODAS as colunas → as colunas viravam UM cluster gigante → rejeitado
+→ zero velas. Prints de corretora quase sempre têm média móvel ou volume.
+
+**Correções (chart.ts):**
+1. **Remoção de caminhos** (`cleanupInk`): traça cadeias quase horizontais
+   (dx 1–3, |dy| ≤ 2) e apaga os pixels FINOS (vSpan ≤ 3) dos caminhos ≥ 26 px.
+   Pavios curtos (1–3 px) e bordas de vela vazada (~13 px) são preservados —
+   são estruturas curtas de vela. (Um primeiro rascunho com "fino nos dois
+   eixos" matava os tocos de pavio e fundia velas vazadas vizinhas — os testes
+   pegaram; NÃO reutilizar essa regra.)
+2. **Fundo local por percentil** (separável, janela larga, tema escuro → p25 /
+   claro → p75): a MÉDIA (box blur) era puxada pelas velas e pintava o fundo
+   entre elas de "tinta" (fusão de colunas em listras); o percentil ignora
+   estruturas finas e ainda acompanha o gradiente/vinheta de fotos de tela.
+3. **Blocos de UI pela máscara GLOBAL**: com fundo local, botões/painéis viram
+   só contornos indetectáveis que fundem colunas — os pixels que o filtro de
+   blocos remove na máscara global (sólida) são removidos também da local.
+4. **Ilhas verticais** (gap ≥ 4 linhas): um cluster com vela + barra de volume
+   abaixo vira duas candidatas; sem isso, corpos pequenos perdiam para a barra
+   no fallback de doji e a medição saía no vão vazio.
+5. **Lixo de linha de base** (`pruneBaselineJunk`): ≥ 8 candidatas sem pavios
+   (≤ 1,5 px) encostadas na mesma linha de base = barras de volume/subpainel.
+6. Diagnóstico honesto no motivo de falha (quantas possíveis velas foram
+   encontradas + dica de enviar só o painel de preços).
+
+**Harness ampliado: 18/18** (16 anteriores + média móvel cruzando o painel +
+subpainel com volume/MACD; cenário de foto de tela com gradiente/vinheta/grão/
+scanlines; pintor agora não conta como "verdade" velas com corpo coberto por
+botões de UI — o que não se vê não pode ser exigido).
+
+**Ainda limitado (honestidade):** fotos com moiré extremo/ofuscamento sobre as
+velas, gráficos de linha, e velas parcialmente cobertas por UI podem continuar
+falhando — nesses casos o app continua dizendo a verdade e dando as dicas.

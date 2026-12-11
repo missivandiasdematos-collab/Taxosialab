@@ -22,6 +22,9 @@ function makeChart({
   hollow = "none", // "none" | "both" | "mt5" (alta vazada / baixa sólida)
   grid = true,
   uiNoise = true,
+  photo = false, // simula foto de tela (Modo Vision): gradiente, vinheta, grão, scanlines
+  maLine = false, // média móvel brilhante cruzando TODAS as colunas do painel
+  indicatorPanel = false, // subpainel com volume + linhas de indicador (MACD/RSI)
 }) {
   const data = new Uint8ClampedArray(W * H * 4);
   const bg = theme === "dark" ? [19, 23, 34] : [255, 255, 255];
@@ -60,8 +63,9 @@ function makeChart({
   const padR = uiNoise ? 50 : 20;
   const padT = 20;
   const padB = uiNoise ? 40 : 20;
+  const priceBottom = indicatorPanel ? Math.round(H * 0.72) - 10 : H - padB;
   const cw = W - padL - padR;
-  const ch = H - padT - padB;
+  const ch = priceBottom - padT;
   const yOf = (p) => padT + (1 - p / 100) * ch;
   const step = cw / (candles.length + 1);
   const bodyW = Math.max(3, Math.round(step * 0.55));
@@ -90,7 +94,13 @@ function makeChart({
     } else {
       rect(x - Math.round(bodyW / 2), top, x + Math.round(bodyW / 2), bot, col);
     }
-    truth.push({ x, bullish: isBull, c: c.c, o: c.o });
+    // botões de compra/venda desenhados por cima escondem velas por completo
+    // (como em prints reais) — o que não se vê não pode ser "verdade"
+    const btnY0 = H - 90;
+    const btnY1 = H - 40;
+    const inBtnX = uiNoise && ((x >= W - 210 && x <= W - 120) || (x >= W - 110 && x <= W - 40));
+    const bodyCovered = inBtnX && bot >= btnY0 && top <= btnY1; // corpo sob o botão = ilegível
+    if (!bodyCovered) truth.push({ x, bullish: isBull, c: c.c, o: c.o });
   });
 
   // ruído de interface (eixos, textos, botões) por cima do gráfico
@@ -109,6 +119,62 @@ function makeChart({
       const x = Math.floor(rnd() * (W - 40));
       const y = Math.floor(rnd() * (H - 60));
       rect(x, y, x + 2 + Math.floor(rnd() * 3), y + 1, textCol);
+    }
+  }
+
+  if (maLine) {
+    // linha de média móvel (2px) atravessando o gráfico de ponta a ponta
+    const col = [245, 197, 66];
+    for (let x = 0; x < W; x++) {
+      const y = Math.round(H * 0.5 + 42 * Math.sin(x / 90) + 18 * Math.sin(x / 31));
+      for (let dy = 0; dy <= 1; dy++) set(x, y + dy, col[0], col[1], col[2]);
+    }
+  }
+  if (indicatorPanel) {
+    // subpainel inferior: barras de volume + duas linhas de indicador cruzadas
+    const panelTop = Math.round(H * 0.72);
+    rect(0, panelTop - 8, W - 1, H - 1, bg);
+    for (let x = 6; x < W - 6; x += 7) {
+      const h = 8 + ((x * 37) % 26);
+      rect(x, H - 8 - h, x + 3, H - 9, [64, 104, 176]);
+    }
+    for (let x = 0; x < W; x++) {
+      const y1 = Math.round(panelTop + 18 + 12 * Math.sin(x / 70));
+      const y2 = Math.round(panelTop + 30 + 12 * Math.sin(x / 55 + 1.2));
+      set(x, y1, 255, 140, 40);
+      set(x, y2, 90, 200, 255);
+      set(x, y2 + 1, 90, 200, 255);
+    }
+  }
+
+  if (photo) {
+    // efeitos de foto de monitor: luz irregular, vinheta, grão de sensor/câmera
+    // e scanlines de tela — o cenário que o Modo Vision enfrenta de verdade
+    let rngState = 1234567;
+    const rand = () => {
+      rngState = (rngState * 1103515245 + 12345) & 0x7fffffff;
+      return rngState / 0x7fffffff;
+    };
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        const gx = x / W - 0.5;
+        const gy = y / H - 0.5;
+        const grad = 1 + 0.18 * gx - 0.12 * gy;
+        const vig = 1 - 0.42 * (gx * gx + gy * gy) * 1.8;
+        // moiré de tela fotografada: duas senoides cruzadas (batimento)
+        const moire = 17 * Math.sin((2 * Math.PI * y) / 3.2) + 11 * Math.sin((2 * Math.PI * (x * 0.7 + y * 0.3)) / 4.6);
+        // ofuscamento (reflexo de luz na tela)
+        const glareX = x / W - 0.62;
+        const glareY = y / H - 0.3;
+        const glare = 30 * Math.exp(-(glareX * glareX + glareY * glareY) / (2 * 0.16 * 0.16));
+        const noise = (rand() - 0.5) * 14;
+        const scan = y % 6 === 0 ? -9 : 0;
+        for (let c = 0; c < 3; c++) {
+          const v = data[i + c] * grad * vig + moire + glare + noise + scan;
+          data[i + c] = Math.max(0, Math.min(255, v));
+        }
+      }
     }
   }
 
@@ -234,6 +300,21 @@ const scenarios = [
   ["denso: 45 velas finas + botões de UI", { candles: seq(45, "lat", 53), bull: [34, 197, 94], bear: [239, 68, 68] }, {}],
   ["zoom alto: 14 velas grossas", { candles: seq(14, "up", 61), bull: [46, 204, 113], bear: [231, 76, 60] }, { minRatio: 0.7, rhoMin: 0.6 }],
   ["sem grade e sem ruído de UI (controle)", { grid: false, uiNoise: false, candles: seq(32, "down", 71), bull: [0, 200, 150], bear: [255, 90, 90] }, {}],
+  [
+    "foto de tela (Modo Vision): gradiente + vinheta + grão + scanlines",
+    { photo: true, candles: seq(30, "up", 29), bull: [38, 166, 154], bear: [239, 83, 80] },
+    { minRatio: 0.6, maxExtra: 12, dirMin: 0.8, rhoMin: 0.6 },
+  ],
+  [
+    "média móvel brilhante cruzando o painel",
+    { maLine: true, candles: seq(28, "down", 31), bull: [38, 166, 154], bear: [239, 83, 80] },
+    { minRatio: 0.6, maxExtra: 12, dirMin: 0.8, rhoMin: 0.6 },
+  ],
+  [
+    "painel de indicador: volume + linhas MACD/RSI embaixo",
+    { indicatorPanel: true, candles: seq(28, "lat", 37), bull: [38, 166, 154], bear: [239, 83, 80] },
+    { minRatio: 0.6, maxExtra: 14, dirMin: 0.8, rhoMin: 0.6 },
+  ],
 ];
 
 const readings = {};
@@ -332,8 +413,49 @@ passCount += checks.filter(Boolean).length;
 total += checks.length;
 
 console.log(`\n${passCount}/${total} verificações passaram.`);
+/* ---------------- depuração opcional (DBG=1) ---------------- */
+if (process.env.DBG) {
+  const dbgChart = makeChart({ theme: "light", hollow: "mt5", candles: seq(24, "down", 41), bull: [20, 20, 20], bear: [20, 20, 20] });
+  globalThis.__DBGINK = 1;
+  const r = extractCandlesFromImageData(dbgChart);
+  globalThis.__DBGINK = 0;
+  console.log("MT5 dbg:", r.candles.length, "/", dbgChart.truth.length, "ok:", r.ok);
+  const dbg2 = makeChart({ candles: seq(30, "up", 11), bull: [38, 166, 154], bear: [239, 83, 80] });
+  globalThis.__DBGINK = 1;
+  const r2 = extractCandlesFromImageData(dbg2);
+  globalThis.__DBGINK = 0;
+  console.log("escuro dbg:", r2.candles.length, "/", dbg2.truth.length);
+  for (const t of dbg2.truth) {
+    const near = r2.candles.find((c) => Math.abs(c.x - t.x) <= 6);
+    if (!near) console.log("PERDIDO x=", t.x);
+  }
+  const dbg3 = makeChart({ theme: "light", candles: seq(28, "down", 23), bull: [0, 150, 60], bear: [200, 30, 40] });
+  const r3 = extractCandlesFromImageData(dbg3);
+  console.log("claro dbg:", r3.candles.length, "/", dbg3.truth.length);
+  for (const t of dbg3.truth) {
+    const near = r3.candles.find((c) => Math.abs(c.x - t.x) <= 6);
+    if (!near) console.log("CLARO PERDIDO x=", t.x);
+  }
+  const dbg4 = makeChart({ indicatorPanel: true, candles: seq(28, "lat", 37), bull: [38, 166, 154], bear: [239, 83, 80] });
+  globalThis.__DBGINK = 1;
+  const r4 = extractCandlesFromImageData(dbg4);
+  globalThis.__DBGINK = 0;
+  console.log("painel dbg:", r4.candles.length, "/", dbg4.truth.length);
+  for (const c of r4.candles.slice(0, 40)) {
+    console.log(`  det x=${c.x} o=${c.o.toFixed(1)} h=${c.h.toFixed(1)} l=${c.l.toFixed(1)} c=${c.c.toFixed(1)}`);
+  }
+  for (const t of dbgChart.truth) {
+    const near = r.candles.find((c) => Math.abs(c.x - t.x) <= 6);
+    console.log(
+      `x=${t.x} ${t.bullish ? "BULL" : "BEAR"} ->`,
+      near ? `det x=${near.x} body=${near.body.toFixed(1)} yTop=${near.yTop?.toFixed?.(1) ?? "?"}` : "PERDIDO",
+    );
+  }
+}
+
 if (passCount < total) {
   console.log("HÁ FALHAS — ver acima (resultados reais, sem invenção).");
   process.exit(1);
 }
 console.log("TODOS OS TESTES PASSARAM.");
+

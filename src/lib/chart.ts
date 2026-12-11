@@ -70,6 +70,59 @@ export function extractCandlesFromImageData(px: ImageDataLike): ChartReading {
   const bgB = (bgKey & 31) << 3;
   const bgLum = 0.2126 * bgR + 0.7152 * bgG + 0.0722 * bgB;
 
+  /* Fundo LOCAL por PERCENTIL (separável, janela larga): a média é puxada
+     pelas velas e pinta o fundo entre elas de "tinta" (fusão de colunas);
+     o percentil ignora estruturas finas e ainda acompanha o gradiente de
+     fotos de tela. Tema escuro → percentil baixo; tema claro → alto. */
+  const R = Math.max(16, Math.round(Math.min(W, H) * 0.09));
+  const pct = bgLum < 128 ? 0.25 : 0.75;
+  const lum = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    lum[i] = 0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2];
+  }
+  const quantile = (hist: Int32Array, count: number, q: number): number => {
+    let target = q * count;
+    for (let v = 0; v < 256; v++) {
+      target -= hist[v];
+      if (target <= 0) return v;
+    }
+    return 255;
+  };
+  const tmp = new Float32Array(W * H);
+  const localLum = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const hist = new Int32Array(256);
+    let count = 0;
+    const idx = (x: number) => Math.min(W - 1, Math.max(0, x));
+    for (let x = -R; x <= R; x++) {
+      hist[Math.round(lum[y * W + idx(x)])]++;
+      count++;
+    }
+    for (let x = 0; x < W; x++) {
+      tmp[y * W + x] = quantile(hist, count, pct);
+      const out = Math.round(lum[y * W + idx(x - R)]);
+      const inn = Math.round(lum[y * W + idx(x + R + 1)]);
+      hist[out]--;
+      hist[inn]++;
+    }
+  }
+  for (let x = 0; x < W; x++) {
+    const hist = new Int32Array(256);
+    let count = 0;
+    const idx = (y: number) => Math.min(H - 1, Math.max(0, y));
+    for (let y = -R; y <= R; y++) {
+      hist[Math.round(tmp[idx(y) * W + x])]++;
+      count++;
+    }
+    for (let y = 0; y < H; y++) {
+      localLum[y * W + x] = quantile(hist, count, pct);
+      const out = Math.round(tmp[idx(y - R) * W + x]);
+      const inn = Math.round(tmp[idx(y + R + 1) * W + x]);
+      hist[out]--;
+      hist[inn]++;
+    }
+  }
+
   /* --- máscara de "tinta" em 3 passes (do mais seletivo ao geral) --- */
   const attempts: Array<"chroma" | "chroma-low" | "contrast"> = ["chroma", "chroma-low", "contrast"];
   let best: Candle[] = [];
@@ -83,7 +136,7 @@ export function extractCandlesFromImageData(px: ImageDataLike): ChartReading {
       const g = d[i * 4 + 1];
       const b = d[i * 4 + 2];
       const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-      const dist = Math.abs(0.2126 * r + 0.7152 * g + 0.0722 * b - bgLum);
+      const dist = Math.abs(0.2126 * r + 0.7152 * g + 0.0722 * b - localLum[i]);
       const hit =
         pass === "contrast"
           ? dist > 38
@@ -97,9 +150,42 @@ export function extractCandlesFromImageData(px: ImageDataLike): ChartReading {
     }
     if (inkCount < W * H * 0.0015) continue; // quase nada a ver — tenta o próximo pass
 
+    cleanupInk(ink, W, H);
+
+    /* Blocos de interface (botões, painéis): com fundo LOCAL o interior do
+       bloco não é tinta e ele vira só o contorno — indetectável e capaz de
+       fundir colunas. A máscara GLOBAL mantém o bloco sólido; os pixels que
+       o filtro de blocos remove nela são removidos também da máscara local. */
+    const inkG = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) {
+      const r = d[i * 4];
+      const g = d[i * 4 + 1];
+      const b = d[i * 4 + 2];
+      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+      const distG = Math.abs(0.2126 * r + 0.7152 * g + 0.0722 * b - bgLum);
+      const hit =
+        pass === "contrast"
+          ? distG > 38
+          : pass === "chroma-low"
+            ? chroma >= 14 && distG >= 12
+            : chroma >= 26 && distG >= 18;
+      if (hit) inkG[i] = 1;
+    }
+    const beforeG = inkG.slice();
+    maskUiBlocks(inkG, W, H);
+    for (let i = 0; i < W * H; i++) {
+      if (beforeG[i] && !inkG[i]) ink[i] = 0;
+    }
+
     maskUiBlocks(ink, W, H);
+    if ((globalThis as Record<string, unknown>).__DBGINK) {
+      let ic = 0;
+      for (let i = 0; i < W * H; i++) if (ink[i]) ic++;
+      console.log(`[dbg] passo ${pass}: tinta=${ic}`);
+    }
 
     const { candles, dirConf } = candlesFromInk(ink, W, H, d);
+    pruneBaselineJunk(candles);
     const quality = scoreQuality(candles, dirConf);
     if (quality > bestQuality || (quality === bestQuality && candles.length > best.length)) {
       best = candles;
@@ -112,7 +198,10 @@ export function extractCandlesFromImageData(px: ImageDataLike): ChartReading {
     return {
       ok: false,
       reason:
-        "Não identifiquei as velas neste print. Dicas: envie o gráfico em tela cheia (sem zoom extremo), formato de candles (não linha) e, se possível, tema escuro da corretora.",
+        (candles.length > 0
+          ? `Encontrei apenas ${candles.length} possíveis velas (mínimo 6). `
+          : "Nenhum contorno de vela foi encontrado. ") +
+        "Dicas: envie só o painel de preços (sem volume/MACD/RSI embaixo), em tela cheia, formato de candles (não linha) e sem zoom extremo.",
       candles,
       quality: 0,
     };
@@ -216,6 +305,123 @@ function maskUiBlocks(ink: Uint8Array, W: number, H: number): void {
 /* ------------------------------------------------------------
    Da máscara de tinta às velas (estrutura: retângulo + pavio).
    ------------------------------------------------------------ */
+/* Limpeza da máscara de tinta — remove LINHAS e CURVAS (médias móveis,
+   RSI/MACD, grade, scanlines) sem tocar nas estruturas de vela:
+   pavios curtos (1–3 px) e bordas de vela vazada (~13 px) são preservados.
+   Sem isso, uma linha cruzando o painel funde todas as colunas num cluster
+   gigante e a extração zera (o caso real reportado). */
+function cleanupInk(ink: Uint8Array, W: number, H: number): void {
+  const vSpan = new Int32Array(W * H);
+  for (let x = 0; x < W; x++) {
+    let y = 0;
+    while (y < H) {
+      if (!ink[y * W + x]) {
+        y++;
+        continue;
+      }
+      let y2 = y;
+      while (y2 + 1 < H && ink[(y2 + 1) * W + x]) y2++;
+      const len = y2 - y + 1;
+      for (let k = y; k <= y2; k++) vSpan[k * W + x] = len;
+      y = y2 + 1;
+    }
+  }
+
+  // traça caminhos "quase horizontais" (passos dx 1–3, |dy| ≤ 2) e apaga
+  // os pixels FINOS dos caminhos longos (≥ 26 px); corpos e pavios altos
+  // (vSpan ≥ 4) atravessam o caminho sem ser apagados
+  const visited = new Uint8Array(W * H);
+  const gone = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i0 = y * W + x;
+      if (!ink[i0] || visited[i0]) continue;
+      const path: number[] = [];
+      // para a direita
+      let cx = x;
+      let cy = y;
+      for (;;) {
+        path.push(cy * W + cx);
+        visited[cy * W + cx] = 1;
+        let bestJ = -1;
+        let bestDy = 99;
+        for (let dx = 1; dx <= 3; dx++) {
+          const nx = cx + dx;
+          if (nx >= W) break;
+          for (let dy = -2; dy <= 2; dy++) {
+            const ny = cy + dy;
+            if (ny < 0 || ny >= H) continue;
+            const j = ny * W + nx;
+            if (ink[j] && !visited[j] && Math.abs(dy) < Math.abs(bestDy)) {
+              bestJ = j;
+              bestDy = dy;
+            }
+          }
+          if (bestJ >= 0) break;
+        }
+        if (bestJ < 0) break;
+        cx = bestJ % W;
+        cy = (bestJ / W) | 0;
+      }
+      // para a esquerda
+      cx = x;
+      cy = y;
+      for (;;) {
+        let bestJ = -1;
+        let bestDy = 99;
+        for (let dx = 1; dx <= 3; dx++) {
+          const nx = cx - dx;
+          if (nx < 0) break;
+          for (let dy = -2; dy <= 2; dy++) {
+            const ny = cy + dy;
+            if (ny < 0 || ny >= H) continue;
+            const j = ny * W + nx;
+            if (ink[j] && !visited[j] && Math.abs(dy) < Math.abs(bestDy)) {
+              bestJ = j;
+              bestDy = dy;
+            }
+          }
+          if (bestJ >= 0) break;
+        }
+        if (bestJ < 0) break;
+        cx = bestJ % W;
+        cy = (bestJ / W) | 0;
+        path.push(cy * W + cx);
+        visited[cy * W + cx] = 1;
+      }
+      if (path.length >= 26) {
+        for (const j of path) {
+          if (vSpan[j] <= 3) gone[j] = 1;
+        }
+      }
+    }
+  }
+  for (let i = 0; i < W * H; i++) if (gone[i]) ink[i] = 0;
+}
+
+/* Barras de volume e traços de subpainel: sem pavios e encostadas numa
+   mesma linha de base — nunca são velas. */
+function pruneBaselineJunk(candles: Candle[]): void {
+  if (candles.length < 12) return;
+  const wickOf = (c: Candle) => Math.max(c.h - Math.max(c.o, c.c), 0) + Math.max(Math.min(c.o, c.c) - c.l, 0);
+  const bare = candles.filter((c) => wickOf(c) <= 1.5);
+  const byLo = new Map<number, number>();
+  for (const c of bare) {
+    const key = Math.round(c.l / 3);
+    byLo.set(key, (byLo.get(key) ?? 0) + 1);
+  }
+  const junkKeys = new Set<number>();
+  for (const [k, n] of byLo) if (n >= 8) junkKeys.add(k);
+  if ((globalThis as Record<string, unknown>).__DBGINK) {
+    console.log("[dbg] prune: total", candles.length, "bare", bare.length, "keys", JSON.stringify([...byLo.entries()].slice(0, 10)), "junk", JSON.stringify([...junkKeys]));
+  }
+  if (junkKeys.size === 0) return;
+  for (let i = candles.length - 1; i >= 0; i--) {
+    const c = candles[i];
+    if (wickOf(c) <= 1.5 && junkKeys.has(Math.round(c.l / 3))) candles.splice(i, 1);
+  }
+}
+
 function candlesFromInk(
   ink: Uint8Array,
   W: number,
@@ -364,6 +570,10 @@ function candlesFromInk(
 
   const candles: Candle[] = [];
 
+  if ((globalThis as Record<string, unknown>).__DBGINK) {
+    console.log("[dbg] clusters:", groups.map(([a, b]) => `${a}-${b}(${b - a + 1}px)`).join(" "));
+    console.log("[dbg] pós-corte:", clusters.map(([a, b]) => `${a}-${b}(${b - a + 1})`).join(" "));
+  }
   for (const [x0, x1] of clusters) {
     const width = x1 - x0 + 1;
     if (width > maxW * 1.6) continue;
@@ -394,7 +604,35 @@ function candlesFromInk(
     if (maxY < 0) continue;
     const height = maxY - minY + 1;
     if (width > W * 0.045 && height > H * 0.5) continue;
+    if (width <= 5 && height > H * 0.55) continue; // borda/linha vertical da interface
 
+    /* Ilhas verticais: o cluster pode conter a vela E a barra de volume (ou
+       traço de subpainel) abaixo dela, separados por um vão — cada ilha vira
+       uma vela candidata própria (a barra é descartada depois como lixo de
+       linha de base). Sem isso, corpos pequenos perdem para a barra no
+       fallback de doji e a medição sai no vão vazio. */
+    const islands: Array<[number, number]> = [];
+    {
+      let yA = -1;
+      let gap = 0;
+      for (let y = minY; y <= maxY; y++) {
+        if (rowInk[y] > 0) {
+          if (yA < 0) yA = y;
+          gap = 0;
+        } else if (yA >= 0) {
+          gap++;
+          if (gap >= 4) {
+            islands.push([yA, y - gap]);
+            yA = -1;
+            gap = 0;
+          }
+        }
+      }
+      if (yA >= 0) islands.push([yA, maxY]);
+    }
+    if (islands.length === 0 || islands.length > 4) continue;
+
+    for (const [yTopI, yBotI] of islands) {
     // corpo = maior sequência de linhas com span ≥ metade da largura do cluster
     // (funciona em vela sólida E vazada — o span atravessa o interior vazio)
     const spanNeed = Math.max(3, Math.round(width * 0.5));
@@ -402,7 +640,7 @@ function candlesFromInk(
     let bodyBottom = -1;
     let bestRun = 0;
     let runStart = -1;
-    for (let y = 0; y < H; y++) {
+    for (let y = yTopI; y <= yBotI; y++) {
       const isBodyRow = rowSpan[y] >= spanNeed && rowInk[y] >= 2;
       if (isBodyRow) {
         if (runStart < 0) runStart = y;
@@ -418,16 +656,16 @@ function candlesFromInk(
     }
     if (bodyTop < 0) {
       // vela doji: sem corpo largo — usa a faixa central entre os extremos
-      const mid = Math.round((minY + maxY) / 2);
-      bodyTop = Math.min(Math.max(minY, mid - 1), maxY);
-      bodyBottom = Math.max(Math.min(maxY, mid + 1), minY);
+      const mid = Math.round((yTopI + yBotI) / 2);
+      bodyTop = Math.min(Math.max(yTopI, mid - 1), yBotI);
+      bodyBottom = Math.max(Math.min(yBotI, mid + 1), yTopI);
     }
 
     // pavios: extensão contígua a partir das bordas do corpo, só em linhas finas
     // (linhas de grade têm span largo → param o pavio imediatamente)
     let wickTop = bodyTop;
     let emptyRun = 0;
-    for (let y = bodyTop - 1; y >= minY; y--) {
+    for (let y = bodyTop - 1; y >= yTopI; y--) {
       if (rowInk[y] === 0) {
         emptyRun++;
         if (emptyRun > 2) break; // tolera micro-quebras (anti-alias/vazada)
@@ -439,7 +677,7 @@ function candlesFromInk(
     }
     let wickBottom = bodyBottom;
     emptyRun = 0;
-    for (let y = bodyBottom + 1; y <= maxY; y++) {
+    for (let y = bodyBottom + 1; y <= yBotI; y++) {
       if (rowInk[y] === 0) {
         emptyRun++;
         if (emptyRun > 2) break;
@@ -494,6 +732,7 @@ function candlesFromInk(
     cd._bb = v(bodyBottom);
     cd._fd = fillDensity;
     candles.push(cd);
+    }
   }
 
   // remove ruído fora da cadência (pílulas/badges da interface)
