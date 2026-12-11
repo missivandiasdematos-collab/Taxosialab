@@ -737,6 +737,19 @@ export interface Indicators {
   ema21: number;
   emaFastAbove: boolean;
   momentum: number;
+  /** Elder Impulse: inclinação da EMA13 e variação do histograma MACD(12,26,9) */
+  ema13Slope: number;
+  histNow: number;
+  histPrev: number;
+}
+
+/** Série do histograma MACD(12,26,9) — base do Impulso de Elder. */
+export function macdHistogramSeries(closes: number[]): number[] {
+  const e12 = emaSeries(closes, 12);
+  const e26 = emaSeries(closes, 26);
+  const macd = closes.map((_, i) => (e12[i] ?? 0) - (e26[i] ?? 0));
+  const signal = emaSeries(macd, 9);
+  return macd.map((v, i) => v - (signal[i] ?? 0));
 }
 
 export function emaSeries(values: number[], period: number): number[] {
@@ -773,7 +786,9 @@ export function rsiValue(closes: number[], period = 14): number {
 
 export function computeIndicators(closes: number[]): Indicators {
   const e9 = emaSeries(closes, 9);
+  const e13 = emaSeries(closes, 13);
   const e21 = emaSeries(closes, 21);
+  const hist = macdHistogramSeries(closes);
   const last = closes.length - 1;
   return {
     rsi: rsiValue(closes),
@@ -781,5 +796,8 @@ export function computeIndicators(closes: number[]): Indicators {
     ema21: e21[last] ?? 0,
     emaFastAbove: (e9[last] ?? 0) >= (e21[last] ?? 0),
     momentum: ((e9[last] ?? 0) - (e21[last] ?? 0)) / 100,
+    ema13Slope: (e13[last] ?? 0) - (e13[Math.max(0, last - 1)] ?? 0),
+    histNow: hist[last] ?? 0,
+    histPrev: hist[Math.max(0, last - 1)] ?? 0,
   };
 }

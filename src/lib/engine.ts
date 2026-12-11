@@ -206,6 +206,13 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const closes = win.map((c) => c.c);
   const m = win.length;
   const ind = computeIndicators(closes);
+
+  /* Impulso de Elder (Come Into My Trading Room): tendência (EMA13) +
+     momentum (histograma MACD 12-26-9). Verde = proibido vender;
+     vermelho = proibido comprar; azul = sem preferência. */
+  const impulseUp = ind.ema13Slope > 0 && ind.histNow > ind.histPrev;
+  const impulseDown = ind.ema13Slope < 0 && ind.histNow < ind.histPrev;
+  const impulseLabel = impulseUp ? "VERDE" : impulseDown ? "VERMELHO" : "AZUL";
   const atrVal = atr(win);
   const rangeVal = Math.max(...closes) - Math.min(...closes) || 1;
   const tol = Math.max(0.6, atrVal * 0.55);
@@ -410,28 +417,94 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const prev = win[m - 2];
   const hits: Hit[] = [];
 
-  // martelo/pin bar na zona
+  /* Padrões com pesos calibrados pelas estatísticas de Bulkowski
+     (Encyclopedia of Candlestick Charts, ~4,7M candles diários):
+     servem como peso RELATIVO entre padrões — ver docs/conhecimento-trading.md */
+
+  // martelo/pin bar na zona (60% de reversão; exige queda anterior e
+  // pouco pavio superior — táticas do próprio Bulkowski, cap. do martelo)
   const wickBuy = lastC.wickDown >= 2 * Math.max(lastC.body, 0.05 * atrVal);
   const wickSell = lastC.wickUp >= 2 * Math.max(lastC.body, 0.05 * atrVal);
-  if (atSup && wickBuy) hits.push({ name: "martelo/pin bar no suporte", dir: 1, weight: 22, note: "rejeição de compra na zona de suporte" });
-  if (atRes && wickSell) hits.push({ name: "estrela cadente na resistência", dir: -1, weight: 22, note: "rejeição de venda na zona de resistência" });
+  const priorDecline = win.slice(-4, -1).filter((c) => c.c < c.o).length >= 2 || flowDir < 0;
+  const priorRise = win.slice(-4, -1).filter((c) => c.c > c.o).length >= 2 || flowDir > 0;
+  const cleanTop = lastC.wickUp <= 0.35 * Math.max(lastC.body, 0.4);
+  const cleanBottom = lastC.wickDown <= 0.35 * Math.max(lastC.body, 0.4);
+  if ((atSup || priorDecline) && wickBuy) {
+    const w = priorDecline && cleanTop ? 18 : 11;
+    hits.push({
+      name: atSup ? "martelo/pin bar no suporte" : "martelo/pin bar (rejeição de fundo)",
+      dir: 1,
+      weight: w,
+      note:
+        w > 15
+          ? "queda anterior + pavio inferior 2× o corpo + sem pavio superior (configuração clássica)"
+          : "rejeição de compra, sem a configuração completa do martelo",
+    });
+  }
+  if ((atRes || priorRise) && wickSell) {
+    // estrela cadente: só 59% nas medições — peso reduzido ("superestimada")
+    const w = priorRise && cleanBottom ? 15 : 9;
+    hits.push({ name: atRes ? "estrela cadente na resistência" : "estrela cadente (rejeição de topo)", dir: -1, weight: w, note: "rejeição de venda (padrão mediano nas estatísticas)" });
+  }
 
-  // engolimento em zona
+  // engolimento em zona (de baixa reverte 79% > de alta 63%; contra a
+  // tendência primária o desempenho cai — desconto aplicado)
   if (prev) {
     const bullEngulf = lastC.c > lastC.o && prev.c < prev.o && lastC.body > 1.5 * prev.body && lastC.c >= prev.o && lastC.o <= prev.c;
     const bearEngulf = lastC.c < lastC.o && prev.c > prev.o && lastC.body > 1.5 * prev.body && lastC.c <= prev.o && lastC.o >= prev.c;
-    if ((bullEngulf && (atSup || flowDir > 0)) || (bullEngulf && sweepLow)) hits.push({ name: "engolimento de alta", dir: 1, weight: 20, note: "compradores absorveram a vela anterior" });
-    if ((bearEngulf && (atRes || flowDir < 0)) || (bearEngulf && sweepHigh)) hits.push({ name: "engolimento de baixa", dir: -1, weight: 20, note: "vendedores absorveram a vela anterior" });
+    const tall = lastC.body > 1.25 * atrVal;
+    const primaryOk = (dir: number) => estruturaDir === 0 || estruturaDir === dir;
+    if ((bullEngulf && (atSup || flowDir > 0)) || (bullEngulf && sweepLow)) {
+      const w = Math.round((18 + (tall ? 4 : 0)) * (primaryOk(1) ? 1 : 0.65));
+      hits.push({ name: "engolimento de alta", dir: 1, weight: w, note: `compradores absorveram a vela anterior${tall ? " (corpo alto — performa melhor)" : ""}${primaryOk(1) ? "" : " — contra a tendência primária (desconto)"}` });
+    }
+    if ((bearEngulf && (atRes || flowDir < 0)) || (bearEngulf && sweepHigh)) {
+      const w = Math.round((20 + (tall ? 4 : 0)) * (primaryOk(-1) ? 1 : 0.65));
+      hits.push({ name: "engolimento de baixa", dir: -1, weight: w, note: `vendedores absorveram a vela anterior (padrão forte nas estatísticas: 79%)${primaryOk(-1) ? "" : " — contra a tendência primária (desconto)"}` });
+    }
+  }
+
+  // Three Outside Up/Down: engolimento + vela de confirmação fechando além
+  // (63% → 75% de reversão nas medições — confirmar importa)
+  if (m >= 3) {
+    const p2 = win[m - 3];
+    const e2 = win[m - 2];
+    const conf = win[m - 1];
+    const bull2 = e2.c > e2.o && p2.c < p2.o && e2.body > 1.5 * p2.body && e2.c >= p2.o && e2.o <= p2.c;
+    const bear2 = e2.c < e2.o && p2.c > p2.o && e2.body > 1.5 * p2.body && e2.c <= p2.o && e2.o >= p2.c;
+    if (bull2 && conf.c > e2.h && conf.c > conf.o) {
+      hits.push({ name: "engolimento de alta confirmado (three outside up)", dir: 1, weight: 26, note: "confirmação fechou acima do padrão — 75% nas medições" });
+    }
+    if (bear2 && conf.c < e2.l && conf.c < conf.o) {
+      hits.push({ name: "engolimento de baixa confirmado (three outside down)", dir: -1, weight: 26, note: "confirmação fechou abaixo do padrão — os engolimentos confirmados são os mais fortes" });
+    }
   }
 
   // COMANDO: corpo grande com pouco pavio em zona/fundo de canal
   const comando = lastC.body > 1.25 * atrVal && lastC.wickUp + lastC.wickDown < 0.8 * lastC.body;
-  if (comando && atSup && lastC.c > lastC.o) hits.push({ name: "vela de comando de alta", dir: 1, weight: 24, note: "corpo de força confirmando o suporte" });
-  if (comando && atRes && lastC.c < lastC.o) hits.push({ name: "vela de comando de baixa", dir: -1, weight: 24, note: "corpo de força confirmando a resistência" });
+  if (comando && atSup && lastC.c > lastC.o) hits.push({ name: "vela de comando de alta", dir: 1, weight: 20, note: "corpo de força confirmando o suporte" });
+  if (comando && atRes && lastC.c < lastC.o) hits.push({ name: "vela de comando de baixa", dir: -1, weight: 20, note: "corpo de força confirmando a resistência" });
+
+  // TRÊS SOLDADOS BRANCOS / TRÊS CORVOS NEGROS (82% / 78% — padrões de
+  // 3 velas estão no topo das medições)
+  const last3b = win.slice(-3);
+  const bodyMin3 = 0.8 * atrVal;
+  const nearExtreme = (c: Candle, up: boolean) =>
+    up ? c.c >= c.h - 0.3 * Math.max(c.h - c.l, 0.01) : c.c <= c.l + 0.3 * Math.max(c.h - c.l, 0.01);
+  const soldiers = last3b.length === 3 && last3b.every((c) => c.c > c.o && c.body >= bodyMin3 && nearExtreme(c, true));
+  const crows = last3b.length === 3 && last3b.every((c) => c.c < c.o && c.body >= bodyMin3 && nearExtreme(c, false));
+  if (soldiers) hits.push({ name: "três soldados brancos", dir: 1, weight: 24, note: "3 velas fortes seguidas — padrão de topo nas estatísticas (82%)" });
+  if (crows) hits.push({ name: "três corvos negros", dir: -1, weight: 24, note: "3 velas fortes seguidas — padrão de topo nas estatísticas (78%)" });
 
   // DESCANSO: doji/quase-doji com extremos após série de forças = CONTINUAÇÃO
-  const descanso = lastC.body < 0.35 * atrVal && lastC.wickUp + lastC.wickDown > 1.1 * atrVal && consec >= 3;
-  if (descanso && flowDir !== 0) hits.push({ name: "vela de descanso", dir: flowDir > 0 ? 1 : -1, weight: 14, note: "pausa após série de forças → continuação" });
+  // (doji isolado ≈ moeda — só vale como pausa dentro de uma série forte)
+  const bothWicks =
+    lastC.wickUp + lastC.wickDown > 0 &&
+    lastC.wickUp >= 0.3 * (lastC.wickUp + lastC.wickDown) &&
+    lastC.wickDown >= 0.3 * (lastC.wickUp + lastC.wickDown);
+  const descanso =
+    lastC.body < 0.35 * atrVal && lastC.wickUp + lastC.wickDown > 1.1 * atrVal && bothWicks && consec >= 3;
+  if (descanso && flowDir !== 0) hits.push({ name: "vela de descanso", dir: flowDir > 0 ? 1 : -1, weight: 12, note: "pausa após série de forças → continuação" });
 
   // W (fundo duplo) / M (topo duplo)
   const l1 = lows[lows.length - 2];
@@ -536,6 +609,9 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   };
 
   /* ================= INDICADORES (peso 10) — UMA família, sem dupla contagem ================= */
+  // (RSI+MACD+EMA são a mesma família: um único componente; o Impulso de
+  // Elder entra como TERMÔMETRO DE MOMENTUM — alinhado à direção soma,
+  // contra desconta; nunca vira entrada própria)
   const rsiV = Math.round(ind.rsi);
   const bandUp = rsiV >= 40 && rsiV <= 82; // banda saudável de alta (anti-conservadorismo)
   const bandDown = rsiV >= 18 && rsiV <= 60;
@@ -543,8 +619,15 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const emaAligned = ind.emaFastAbove === (flowDir >= 0);
   // RSI esticado NÃO é punição; só quebra de banda reduz
   const bandBroken = (flowDir > 0 && rsiV < 38) || (flowDir < 0 && rsiV > 62);
+  const impulseAligned = (flowDir > 0 && impulseUp) || (flowDir < 0 && impulseDown);
+  const impulseContra = (flowDir > 0 && impulseDown) || (flowDir < 0 && impulseUp);
   const indScore = clamp(
-    52 + (emaAligned ? 20 : -10) + (bandHealthy ? 16 : -8) + (bandBroken ? -14 : 0) + clamp(Math.abs(ind.momentum) * 120, 0, 12),
+    52 +
+      (emaAligned ? 16 : -8) +
+      (bandHealthy ? 12 : -6) +
+      (bandBroken ? -12 : 0) +
+      (impulseAligned ? 12 : impulseContra ? -10 : 0) +
+      clamp(Math.abs(ind.momentum) * 120, 0, 12),
     0,
     100,
   );
@@ -553,7 +636,9 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     score: Math.round(indScore),
     weight: 10,
     points: Math.round((indScore * 10) / 100),
-    detail: `RSI(14) ${rsiV}${bandHealthy ? " dentro da banda saudável" : " fora da banda do fluxo"} (esticado NÃO é venda sozinho), EMA9 ${ind.emaFastAbove ? "acima" : "abaixo"} da EMA21 (S/R dinâmica). Família única de evidência.`,
+    detail:
+      `RSI(14) ${rsiV}${bandHealthy ? " dentro da banda saudável" : " fora da banda do fluxo"} (esticado NÃO é venda sozinho), EMA9 ${ind.emaFastAbove ? "acima" : "abaixo"} da EMA21, ` +
+      `Impulso de Elder ${impulseLabel}${impulseAligned ? " (momentum alinhado)" : impulseContra ? " (momentum contra — atenção)" : " (misto)"}. Família única de evidência.`,
   };
 
   /* ================= NOTA (sem dupla contagem) ================= */
@@ -587,6 +672,14 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   if (control > 0.62) {
     nota += 5;
     aumenta.push(`WIN · Controle confirmado — ${Math.round(control * 100)}% dos últimos candles do lado do fluxo (+5).`);
+  }
+  if ((flowDir > 0 && impulseUp) || (flowDir < 0 && impulseDown)) {
+    nota += 5;
+    aumenta.push(`WIN · Impulso de Elder ${impulseLabel} — tendência (EMA 13) e momentum (histograma MACD) no mesmo sentido (+5).`);
+  }
+  if (flowDir !== 0 && Math.sign(ind.histNow) === flowDir && Math.sign(ind.histPrev) !== flowDir) {
+    nota += 6;
+    aumenta.push("WIN · Histograma MACD cruzou o zero no sentido do fluxo — os movimentos mais fortes do sistema de Elder (+6).");
   }
   if (sweep && flowDir !== 0) {
     nota += 5;
@@ -660,12 +753,33 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     motivosSemEntrada.push("Sem gatilho de vela confirmado — não forçar entrada.");
   }
 
+  // tendência forte NÃO é entrada automática: se um padrão de reversão
+  // qualificado (peso ≥ 15) acabou de imprimir CONTRA a tendência e não há
+  // gatilho no sentido dela, segurar (missão: confiar no contexto, não na régua)
+  const trendDirEarly = trendUp ? 1 : trendDown ? -1 : 0;
+  const counterPattern = trendDirEarly > 0 ? bestSell : trendDirEarly < 0 ? bestBuy : undefined;
+  const ownTrigger = trendDirEarly > 0 ? bestBuy : trendDirEarly < 0 ? bestSell : undefined;
+  if (trendDirEarly !== 0 && counterPattern && counterPattern.weight >= 15 && !ownTrigger && motivosSemEntrada.length === 0) {
+    motivosSemEntrada.push(
+      `Tendência firme, mas um padrão de reversão qualificado acabou de imprimir (${counterPattern.name}) — tendência forte não é entrada automática.`,
+    );
+  }
+
   // direção final: estrutura+fluxo de acordo; em lateral, gatilho de borda + fluxo do bounce
   let dir = flowDir !== 0 && flowDir === estruturaDir ? flowDir : 0;
   if (dir === 0 && (edgeBuy || edgeSell)) {
     const edgeDir = edgeBuy && !edgeSell ? 1 : edgeSell && !bestBuy ? -1 : 0;
     if (edgeDir !== 0 && (flowDir === 0 || flowDir === edgeDir)) dir = edgeDir;
   }
+
+  // CENSURA de Elder: nunca comprar em impulso vermelho, nunca vender em verde
+  if (dir > 0 && impulseDown) {
+    motivosSemEntrada.push("Censura de Elder: impulso VERMELHO (EMA 13 e histograma MACD caindo) — proibido comprar neste bar.");
+  }
+  if (dir < 0 && impulseUp) {
+    motivosSemEntrada.push("Censura de Elder: impulso VERDE (EMA 13 e histograma MACD subindo) — proibido vender neste bar.");
+  }
+
   if (dir === 0 && motivosSemEntrada.length === 0) {
     motivosSemEntrada.push("Estrutura e fluxo não confirmam a mesma direção.");
   }

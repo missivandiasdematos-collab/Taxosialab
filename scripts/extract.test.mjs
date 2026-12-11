@@ -210,7 +210,7 @@ function engineCheck(name, reading, expectSinal, expectWords) {
     reading,
   });
   const r = out.report;
-  const txt = `${r.vereditoFinal} ${r.estrutura.detail}`;
+  const txt = `${r.vereditoFinal} ${r.estrutura.detail} ${r.priceAction.detail} ${r.motivosSemEntrada.join(" | ")}`;
   const ok = r.sinal === expectSinal && expectWords.some((w) => txt.includes(w));
   console.log(
     `${ok ? "✅" : "❌"} motor/${name}: sinal=${r.sinal} (esperado ${expectSinal}) nota=${r.nota} conf=${r.confianca}` +
@@ -253,10 +253,80 @@ const upR = extractCandlesFromImageData(upChart);
 const downR = extractCandlesFromImageData(downChart);
 const latR = extractCandlesFromImageData(latChart);
 
+/* Leitura sintética direta (sem ruído de pixel): valida as REGRAS do motor
+   (pesos Bulkowski, padrões compostos e censura de Elder) de forma determinística. */
+function readingFrom(candles) {
+  return {
+    ok: true,
+    reason: "",
+    candles: candles.map((k, i) => ({
+      x: i * 6 + 3,
+      body: Math.abs(k.c - k.o) || 0.05,
+      yTop: 100 - Math.max(k.o, k.c),
+      yBot: 100 - Math.min(k.o, k.c),
+      wickUp: Math.max(0, Math.max(k.o, k.c) - k.h),
+      wickDown: Math.max(0, Math.min(k.o, k.c) - k.l),
+      h: k.h,
+      l: k.l,
+      o: k.o,
+      c: k.c,
+    })),
+    quality: 90,
+  };
+}
+function drift(n, start, step, pullbacks = true) {
+  const out = [];
+  let p = start;
+  for (let i = 0; i < n; i++) {
+    const o = p;
+    const c = p + step;
+    out.push({ o, c, h: Math.max(o, c) + 0.25, l: Math.min(o, c) - 0.25 });
+    p = c + (pullbacks && i % 4 === 3 ? -step * 0.6 : 0); // pullbacks periódicos
+  }
+  return out;
+}
+
+// A) TRÊS CORVOS NEGROS em queda → VENDA
+const crows = [
+  ...drift(22, 100, -0.75),
+  { o: 84, c: 81, h: 84.5, l: 80.5 },
+  { o: 81, c: 78, h: 81.2, l: 77.6 },
+  { o: 78, c: 75, h: 78.2, l: 74.5 },
+];
+
+// B) THREE OUTSIDE UP em pullback de alta → COMPRA (engolimento + confirmação)
+const tou = [
+  ...drift(20, 100, 0.9),
+  { o: 118, c: 116.8, h: 118.1, l: 116.6 },
+  { o: 116.8, c: 115.8, h: 116.9, l: 115.6 },
+  { o: 115.8, c: 115.2, h: 115.9, l: 115.0 },
+  { o: 115.2, c: 114.6, h: 115.3, l: 114.5 }, // p2: vermelha pequena
+  { o: 114.2, c: 117.0, h: 117.2, l: 114.0 }, // e2: engolimento de alta
+  { o: 117.0, c: 118.0, h: 118.2, l: 116.8 }, // conf: fecha acima
+];
+
+// C) MARTELO em pullback de alta (configuração clássica) → COMPRA
+const hammerUp = [
+  ...drift(22, 100, 0.7),
+  { o: 114, c: 113, h: 114.1, l: 112.8 },
+  { o: 113, c: 111.2, h: 113.1, l: 111.0 },
+  { o: 111.0, c: 110.95, h: 111.1, l: 109.1 }, // martelo: pavio 2× corpo, sem pavio superior
+];
+
+// D) MARTELO sozinho no fim de uma queda → SEM ENTRADA (sem virada de estrutura)
+const hammerDn = [
+  ...drift(24, 100, -0.7, false), // queda limpa: sem gatilho de venda concorrente
+  { o: 81, c: 80.95, h: 81.1, l: 79.1 },
+];
+
 const checks = [
   engineCheck("tendência de alta → COMPRA", upR, "COMPRA", ["alta"]),
   engineCheck("tendência de baixa → VENDA", downR, "VENDA", ["baixa"]),
   engineCheck("lateral sem gatilho → SEM ENTRADA", latR, "SEM ENTRADA", ["SEM ENTRADA", "lateral", "range", "gatilho"]),
+  engineCheck("três corvos negros em queda → VENDA", readingFrom(crows), "VENDA", ["corvos"]),
+  engineCheck("three outside up em pullback → COMPRA", readingFrom(tou), "COMPRA", ["confirmado"]),
+  engineCheck("martelo clássico em pullback de alta → COMPRA", readingFrom(hammerUp), "COMPRA", ["martelo"]),
+  engineCheck("martelo no fim da queda sozinho → SEM ENTRADA", readingFrom(hammerDn), "SEM ENTRADA", ["martelo", "gatilho", "Estrutura"]),
 ];
 passCount += checks.filter(Boolean).length;
 total += checks.length;

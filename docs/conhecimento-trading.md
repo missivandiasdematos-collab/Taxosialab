@@ -258,3 +258,71 @@ para não confundir com os materiais do usuário.
 - **FVG (desequilíbrio)**: pavios das velas 1 e 3 não se sobrepõem — preço passou rápido
   demais; reteste é comum.
 - Regra-mestra: operar sweeps de curto prazo NO SENTIDO do fluxo do timeframe maior.
+
+---
+
+# Rodada 4 — Manuais e livros: Bulkowski + Elder (estatísticas medidas)
+
+> Fontes: Thomas N. Bulkowski, *Encyclopedia of Candlestick Charts* (testes em ~4,7 milhões de candles diários, 103 padrões, thepatternsite.com) e Alexander Elder, *Come Into My Trading Room* (Impulse System / Triple Screen). CAVEAT IMPORTANTE: as estatísticas são de candles DIÁRIOS de ações dos EUA; estudo acadêmico em intradiário de futuros (Fock, Klein & Zwergel, 2005) NÃO encontrou vantagem em padrões isolados — por isso os números servem como PESO RELATIVO entre padrões, não como probabilidade literal em M1/M5.
+
+## Estatísticas de referência (Bulkowski — taxa de reversão medida)
+
+| Padrão | Sinal | Reversão medida | Rank geral (1=melhor de 103) | Leitura prática |
+|---|---|---|---|---|
+| Engolimento de baixa (bearish engulfing) | baixa | **79%** (rank 5) | 91 (movimento curto) | forte para virar, mas curto — usar em pullback de baixa |
+| Engolimento de alta (bullish engulfing) | alta | 63% (rank 22) | 84 | melhor no fim de correção de uma ALTA primária |
+| Three Outside Up (engolimento + confirmação) | alta | **75%** | — | CONFIRMAR o engolimento muda tudo (63→75%) |
+| Martelo (hammer) | alta | 60% (rank 26) | 65 | exige queda anterior + pavio inferior 2–3× o corpo + pouco pavio superior; corpo branco melhor |
+| Estrela cadente (shooting star) | baixa | 59% | 55 | medíocre — "superestimada por iniciantes"; reduzir peso |
+| Martelo invertido | "alta" (manual) | **65% é CONTINUAÇÃO de baixa!** | 61 | NÃO usar como gatilho de compra — os dados contradizem o manual |
+| Doji (família) | indecisão | 51–52% | fraco | nunca gatilho isolado (≈ moeda) |
+| Três corvos negros | baixa | **78%** | topo | 3 velas fortes no mesmo sentido = mais confiável |
+| Três soldados brancos | alta | **82%** (rompimento) | topo | idem |
+| Estrela da manhã / da tarde | reversão | 72% | bom | padrão de 3 velas |
+| Harami (alta/baixa) | reversão | 53%/47% | fraco | ≈ aleatório; não usar |
+| Hanging man | baixa | 41% | péssimo | ignora-regra clássica; os dados mostram CONTINUAÇÃO de alta |
+
+**Regras-ouro do próprio Bulkowski (táticas nos capítulos):**
+1. Engolimento de alta: operar em retração de uma alta primária; EVITAR em baixa primária (a reversão é breve).
+2. Escolher velas ALTAS (padrões com amplitude grande funcionam melhor que minúsculos).
+3. Padrões no terço inferior do range anual performam melhor (zonas de valor).
+4. "Um martelo ou engolimento só merece atenção NUM NÍVEL (suporte/resistência) e em um ativo em movimento" — CONTEXTO > PADRÃO.
+5. Padrões de +velas > padrões de 1 vela (consistente com os ranks).
+
+## Elder — Impulse System + Triple Screen (Come Into My Trading Room)
+
+- **Barra VERDE** = EMA13 subindo E histograma MACD(12,26,9) subindo → compradores no controle.
+- **Barra VERMELHA** = ambos caindo → vendedores no controle.
+- **Barra AZUL** = misto → sem preferência.
+- **Regra de CENSURA (permissão)**: NUNCA comprar em barra vermelha; NUNCA vender em barra verde. O sistema não gera entradas — ele PROÍBE o lado errado.
+- Entrada clássica: virada de cor (vermelho/azul → verde = compra).
+- Histograma MACD: cruzar o zero para cima = melhor compra ("zero-line pullback" = os movimentos mais fortes do sistema, per Nel); topo do histograma mais baixo = aviso de reversão.
+- Triple Screen: timeframe maior censura o menor (fator 5).
+
+## O que foi codificado no motor (rodada 4)
+
+1. **Impulso de Elder** calculado de verdade (EMA13 + histograma MACD 12-26-9): COMPRA censurada quando o impulso está vermelho; VENDA censurada quando verde; alinhamento do impulso com o sinal = bônus (WIN · Impulso).
+2. **Pesos recalibrados pela estatística**: engolimento de baixa > engolimento de alta; estrela cadente reduzida; martelo exige queda anterior + pavio superior pequeno; engolimento CONTRA a tendência primária tem desconto.
+3. **Confirmação conta**: engolimento + vela seguinte fechando além (Three Outside Up/Down, 75%) ganha bônus.
+4. **Três soldados brancos / três corvos negros** detectados explicitamente (peso alto — padrão de 3 velas).
+5. **Martelo invertido NÃO é gatilho de compra** (65% continuação de baixa nos testes).
+6. Sem dupla contagem: impulso vive na família INDICADORES; padrões vivem em PRICE ACTION; cada evidência conta uma vez.
+
+---
+
+## Rodada 4 — implementação (tudo executado e verificado)
+
+| Regra nova (fonte) | Onde ficou | Verificação |
+|---|---|---|
+| Impulso de Elder: EMA13 + hist MACD(12,26,9); azul = misto (Elder, StockCharts) | `chart.ts` (`ema13Slope`, `histNow/Prev`) + `engine.ts` | cenários 3–7 do harness |
+| Censura: nunca comprar em barra vermelha, nunca vender em verde (Elder) | `engine.ts` (bloco de censura na decisão) | martelo no fim da queda → SEM ENTRADA |
+| Bônus: impulso alinhado +5; cruzamento do zero do histograma +6 (Elder: "os melhores sinais") | `engine.ts` (biblioteca WIN) | motor de alta/baixa mantém COMPRA/VENDA |
+| Engolimento: baixa 20 / alta 18, +4 corpo alto, ×0,65 contra a tendência (Bulkowski) | `engine.ts` (PA) | three outside up (26) e corvos (24) |
+| Three Outside Up/Down = confirmação (63%→75%) → peso 26 | `engine.ts` (PA) | cenário three outside up → COMPRA |
+| Três soldados/corvos (82%/78%) → peso 24, detecção explícita | `engine.ts` (PA) | cenário corvos → VENDA |
+| Martelo: queda anterior + pavio 2× corpo + sem pavio superior → 18 (senão 11) | `engine.ts` (PA) | martelo em pullback → COMPRA |
+| Estrela cadente "superestimada" → 15/9; doji isolado ≈ moeda → 12 (descanso com pavios dos dois lados) | `engine.ts` (PA) | — |
+| Martelo invertido NUNCA é gatilho de compra (65% de continuação de baixa) | removido de compras | — |
+| "Tendência forte ≠ entrada automática": padrão de reversão qualificado (peso ≥ 15) contra a tendência trava a entrada sem gatilho próprio | `engine.ts` (decisão) | martelo no fim da queda → SEM ENTRADA |
+
+**Harness ampliado: 15/15** (8 de extração + 7 de motor — 4 novos cenários de padrão, com leitura sintética direta para validar REGRAS sem ruído de pixel).
