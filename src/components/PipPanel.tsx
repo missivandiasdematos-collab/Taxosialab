@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 import { Camera, PictureInPicture2, Volume2, VolumeX, X, Zap } from "lucide-react";
-import type { AiConsensus } from "../lib/ai";
 import type { Sinal } from "../lib/engine";
 
 export interface PipSnapshot {
@@ -10,7 +9,9 @@ export interface PipSnapshot {
   statusLabel: string;
   quality: number | null;
   approved: boolean | null;
-  ai: AiConsensus | null;
+  sinal: Sinal | null;
+  nota: number | null;
+  motivo: string | null;
 }
 
 interface PipPanelProps {
@@ -42,8 +43,6 @@ export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, on
     }
   }, [snapshot.stream]);
 
-  const ai = snapshot.ai;
-
   return (
     <div className="pip-card">
       <div className="pip-head">
@@ -67,32 +66,16 @@ export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, on
         )}
       </div>
 
-      {/* sinais — o que interessa sem abrir o site */}
+      {/* sinal — o que interessa sem abrir o site */}
       <div className="pip-signals">
         <div className="pip-signal-row geral">
           <span className="pip-signal-label">
-            <Zap size={12} /> GERAL
+            <Zap size={12} /> SINAL
           </span>
-          {sinalBadge(ai?.geral.sinal ?? "—")}
-          {ai && <span className="pip-signal-nota">nota {ai.geral.nota}</span>}
+          {sinalBadge(snapshot.sinal ?? (snapshot.nota !== null ? "—" : null))}
+          {snapshot.nota !== null && <span className="pip-signal-nota">nota {snapshot.nota}</span>}
         </div>
-        <div className="pip-signal-row">
-          <span className="pip-signal-label">GROQ</span>
-          {sinalBadge(ai?.groq?.sinal ?? (ai ? "—" : null))}
-          {ai?.groq?.ok && <span className="pip-signal-nota">nota {ai.groq.nota}</span>}
-        </div>
-        <div className="pip-signal-row">
-          <span className="pip-signal-label">GEMINI</span>
-          {sinalBadge(ai?.gemini?.sinal ?? (ai ? "—" : null))}
-          {ai?.gemini?.ok && <span className="pip-signal-nota">nota {ai.gemini.nota}</span>}
-        </div>
-        {ai && <p className="pip-motivo">{ai.geral.motivo}</p>}
-        {ai?.groq?.ok || ai?.gemini?.ok ? (
-          <p className="pip-motivo">
-            TF {(ai.groq?.ok ? ai.groq.timeframeEstimado : ai.gemini?.timeframeEstimado) ?? "—"} ·
-            expiração {(ai.groq?.ok ? ai.groq.expiracaoSugerida : ai.gemini?.expiracaoSugerida) ?? "—"}
-          </p>
-        ) : null}
+        {snapshot.motivo && <p className="pip-motivo">{snapshot.motivo}</p>}
       </div>
 
       <div className="pip-rows">
@@ -115,7 +98,7 @@ export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, on
           disabled={analyzing || (!snapshot.stream && !snapshot.imageUrl)}
         >
           <Zap size={14} />
-          {analyzing ? "Analisando..." : "Analisar com IA"}
+          {analyzing ? "Analisando..." : "Analisar"}
         </button>
         {snapshot.stream && (
           <button className="btn btn-ghost" onClick={onCapture} disabled={analyzing}>

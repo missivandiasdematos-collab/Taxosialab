@@ -12,7 +12,6 @@ import { PipPanel, type PipSnapshot } from "./components/PipPanel";
 import { getDocumentPip, openPipWindow, openVideoPip, supportsVideoPip } from "./lib/pip";
 import { analyzePrint, type JournalEntry, type LearningRule, type Sinal } from "./lib/engine";
 import { formatClock } from "./lib/time";
-import { imgToDataUrl, requestAiAnalysis, type AiConsensus } from "./lib/ai";
 import { speak } from "./lib/speech";
 import {
   ASSETS,
@@ -286,6 +285,7 @@ export function App() {
   const renderPipContent = useCallback(() => {
     const state = pipRef.current;
     if (!state) return;
+    const report = result?.report ?? null;
     const snapshot: PipSnapshot = {
       stream: streamRef.current,
       imageUrl: imageData?.url ?? null,
@@ -294,17 +294,17 @@ export function App() {
         stage === "analyzing"
           ? "ANALISANDO..."
           : stage === "done"
-            ? result?.ai
-              ? `SINAL GERAL: ${result.ai.geral.sinal}`
-              : result?.report
-                ? `SINAL: ${result.report.sinal}`
-                : "ANÁLISE CONCLUÍDA"
+            ? report
+              ? `SINAL: ${report.sinal}`
+              : "ANÁLISE CONCLUÍDA"
             : stage === "ready"
               ? "PRONTO PARA ANALISAR"
               : "SISTEMA PRONTO",
       quality: imageData?.metrics.quality ?? null,
       approved: result?.approved ?? null,
-      ai: result?.ai ?? null,
+      sinal: report?.sinal ?? null,
+      nota: report?.nota ?? null,
+      motivo: report ? report.vereditoFinal : null,
     };
     state.root.render(
       <PipPanel
@@ -314,16 +314,10 @@ export function App() {
         onAnalyze={() => void startAnalysisRef.current({ useExisting: true })}
         onToggleMute={() => setSpeechMuted((v) => !v)}
         onSpeak={() => {
-          const ai = result?.ai;
           const fmt = (s: Sinal | string | null | undefined) =>
             s === "COMPRA" ? "compra" : s === "VENDA" ? "venda" : "sem entrada";
-          if (ai) {
-            speak(
-              `Sinal geral: ${fmt(ai.geral.sinal)}. Groq: ${fmt(ai.groq?.sinal)}. Gemini: ${fmt(ai.gemini?.sinal)}.`,
-              false,
-            );
-          } else if (result?.report) {
-            speak(`Sinal: ${fmt(result.report.sinal)}.`, false);
+          if (result?.report) {
+            speak(`Sinal: ${fmt(result.report.sinal)}. Nota ${result.report.nota} de 100.`, false);
           } else {
             speak("Ainda não há análise para anunciar.", false);
           }
@@ -411,76 +405,30 @@ export function App() {
               report = null;
             }
 
-            // IAs multimodais em paralelo (Groq + Gemini via /api/analyze)
-            let ai: AiConsensus | null = null;
-            try {
-              const image = img ? imgToDataUrl(img) : "";
-              if (!image) throw new Error("sem imagem");
-              ai = await requestAiAnalysis({
-                image,
-                asset: activeAsset.name,
-                horario,
-                local: report
-                  ? {
-                      estrutura: report.estrutura.detail,
-                      fluxo: report.fluxo.detail,
-                      aceleracao: report.aceleracao.detail,
-                      desaceleracao: report.desaceleracao,
-                      toposFundos: report.toposEFundos,
-                      contexto: report.contexto.detail,
-                      nota: report.nota,
-                    }
-                  : undefined,
-              });
-            } catch (e) {
-              pushToast(
-                `${(e as Error).message.slice(0, 80)} — usando só o motor local.`,
-                "error",
-              );
-            }
-            if (ai && (!ai.groq?.ok || !ai.gemini?.ok)) {
-              const partes = [
-                ai.groq && !ai.groq.ok ? `Groq: ${ai.groq.erro}` : "",
-                ai.gemini && !ai.gemini.ok ? `Gemini: ${ai.gemini.erro}` : "",
-              ]
-                .filter(Boolean)
-                .join(" · ");
-              pushToast(partes.slice(0, 150), "error");
-            }
-
             const record = makeRecord({
               asset: activeAsset,
               fileName: data.name,
               metrics: data.metrics,
               thumbnail: data.thumbnail,
               report,
-              ai,
             });
             setResult(record);
             setStage("done");
             setHistory((prev) => [record, ...prev].slice(0, 12));
 
-            const geral: Sinal =
-              ai?.geral.sinal ?? report?.sinal ?? "SEM ENTRADA";
+            const geral: Sinal = report?.sinal ?? "SEM ENTRADA";
             pushToast(
               geral === "SEM ENTRADA"
-                ? ai
-                  ? `Análise das IAs: SEM ENTRADA — ${ai.geral.motivo}`
-                  : "Análise local: SEM ENTRADA — confira os motivos."
-                : `Sinal geral: ${geral} · nota ${ai?.geral.nota ?? report?.nota ?? 0}/100.`,
+                ? "Análise local: SEM ENTRADA — confira os motivos."
+                : `Sinal: ${geral} · nota ${report?.nota ?? 0}/100.`,
               geral === "SEM ENTRADA" ? "info" : "success",
             );
 
-            // anuncia os sinais (modo PIP — sem precisar abrir o site)
+            // anuncia o sinal (modo PIP — sem precisar abrir o site)
             const fmt = (s: Sinal | string | null | undefined) =>
               s === "COMPRA" ? "compra" : s === "VENDA" ? "venda" : "sem entrada";
-            if (ai) {
-              speak(
-                `Análise concluída. Sinal geral: ${fmt(ai.geral.sinal)}. Groq: ${fmt(ai.groq?.sinal)}. Gemini: ${fmt(ai.gemini?.sinal)}.`,
-                speechMuted,
-              );
-            } else if (report) {
-              speak(`Análise concluída. Sinal local: ${fmt(report.sinal)}.`, speechMuted);
+            if (report) {
+              speak(`Análise concluída. Sinal: ${fmt(report.sinal)}. Nota ${report.nota} de 100.`, speechMuted);
             }
           })();
         }
@@ -533,8 +481,8 @@ export function App() {
         id: `j-${Date.now().toString(36)}`,
         timestamp: Date.now(),
         assetName: result.assetName,
-        sinal: result.ai?.geral.sinal ?? result.report?.sinal ?? "SEM ENTRADA",
-        nota: result.ai?.geral.nota ?? result.report?.nota ?? 0,
+        sinal: result.report?.sinal ?? "SEM ENTRADA",
+        nota: result.report?.nota ?? 0,
         outcome: f.outcome,
         note: f.note,
         ruleText: rule?.text,

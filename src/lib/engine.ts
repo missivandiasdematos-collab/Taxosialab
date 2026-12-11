@@ -1,7 +1,10 @@
 /* ============================================================
-   Motor de análise — método Jarvis ADAPTADO ao Taxosia Lab.
-   Junta o melhor dos 2 mundos: validação real de imagem (lab)
-   + leitura de fluxo/aceleração/exaustão/nota (Jarvis).
+   Motor de análise LOCAL — Taxosia Lab "modo puro".
+   Extração real de candles (chart.ts) + regras do conhecimento
+   acumulado: Dow (LH+quebra), zonas de rejeição, canais (3º toque,
+   correção 50–70%), linguagem de candles (comando/impulso/descanso/
+   exaustão), sweeps/BOS, W/M, anti-conservadorismo e pontuação
+   sem dupla contagem. Sem APIs, sem chaves, sem cotas.
    ============================================================ */
 
 import { computeIndicators, extractCandles, type Candle, type ChartReading } from "./chart";
@@ -63,6 +66,7 @@ export const IGNORADOS =
   "Ignorados (0 impacto): saldo da conta, valor da operação, payout, resultado anterior, emoções, corretora e cores da interface.";
 
 const clamp = (v: number, a = 0, b = 100) => Math.max(a, Math.min(b, v));
+const mean = (arr: number[]) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
 
 function atr(candles: Candle[], period = 10): number {
   if (candles.length < 2) return 1;
@@ -120,6 +124,50 @@ function pivots(closes: number[], minMove: number): Pivot[] {
   return res;
 }
 
+/* ---------------- ZONAS de rejeição (S/R como faixa) ---------------- */
+interface Zone {
+  price: number;
+  type: "R" | "S";
+  touches: number;
+}
+
+function buildZones(pv: Pivot[], tol: number): Zone[] {
+  const zones: Zone[] = [];
+  for (const p of pv) {
+    const zt: "R" | "S" = p.type === "H" ? "R" : "S";
+    const z = zones.find((z) => z.type === zt && Math.abs(z.price - p.v) <= tol);
+    if (z) {
+      z.price = (z.price * z.touches + p.v) / (z.touches + 1);
+      z.touches++;
+    } else {
+      zones.push({ price: p.v, type: zt, touches: 1 });
+    }
+  }
+  return zones;
+}
+
+function nearestZone(zones: Zone[], type: "R" | "S", ref: number): Zone | null {
+  let best: Zone | null = null;
+  let bestD = Infinity;
+  for (const z of zones) {
+    if (z.type !== type) continue;
+    const d = type === "R" ? z.price - ref : ref - z.price;
+    if (d >= -0.2 && d < bestD) {
+      bestD = d;
+      best = z;
+    }
+  }
+  return best;
+}
+
+/* ---------------- Gatilhos de candle (linguagem) ---------------- */
+interface Hit {
+  name: string;
+  dir: 1 | -1;
+  weight: number;
+  note: string;
+}
+
 export interface AnalyzeInput {
   image: HTMLImageElement;
   assetName: string;
@@ -154,8 +202,9 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const ind = computeIndicators(closes);
   const atrVal = atr(win);
   const rangeVal = Math.max(...closes) - Math.min(...closes) || 1;
+  const tol = Math.max(0.6, atrVal * 0.55);
 
-  /* ---------------- ESTRUTURA (peso 20) ---------------- */
+  /* ================= ESTRUTURA (peso 20) — Dow ================= */
   const pv = pivots(closes, Math.max(0.8, atrVal * 1.1));
   const highs = pv.filter((p) => p.type === "H");
   const lows = pv.filter((p) => p.type === "L");
@@ -166,24 +215,45 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
 
   const disp = closes[m - 1] - closes[0];
   const dispNorm = disp / rangeVal;
-  const trendUp = hh && hl && disp > 0;
-  const trendDown = lh && ll && disp < 0;
-  const lateral = !trendUp && !trendDown;
+
+  // reversão de Dow: LH + quebra do fundo da correção anterior (espelhado para baixa)
+  const lastLow = lows[lows.length - 1];
+  const prevLow = lows[lows.length - 2];
+  const lastHigh = highs[highs.length - 1];
+  const prevHigh = highs[highs.length - 2];
+  const dowReversalDown = lh && !!prevLow && closes[m - 1] < prevLow.v;
+  const dowReversalUp = hl && !!prevHigh && closes[m - 1] > prevHigh.v;
+
+  const trendUp = (hh && hl && disp > 0) || dowReversalUp;
+  const trendDown = (lh && ll && disp < 0) || dowReversalDown;
+
+  // mercado ACUMULADO (pouca liquidez, sem direção) — não operável
+  let flips = 0;
+  for (let i = 2; i < m; i++) {
+    if (Math.sign(closes[i] - closes[i - 1]) !== Math.sign(closes[i - 1] - closes[i - 2])) flips++;
+  }
+  const flipRatio = flips / Math.max(m - 2, 1);
+  const accumulated = Math.abs(dispNorm) < 0.07 && flipRatio > 0.55;
+
+  const lateral = !trendUp && !trendDown && !accumulated;
 
   let estruturaScore: number;
   let estruturaDir = 0;
   let estruturaDetail: string;
   if (trendUp) {
     estruturaDir = 1;
-    estruturaScore = 52 + (hh ? 14 : 0) + (hl ? 14 : 0) + clamp(Math.abs(dispNorm) * 40, 0, 18);
-    estruturaDetail = `Tendência de alta — topos e fundos ascendentes (HH/HL). Deslocamento ${Math.round(Math.abs(dispNorm) * 100)}% do range.`;
+    estruturaScore = 54 + (hh ? 12 : 0) + (hl ? 12 : 0) + clamp(Math.abs(dispNorm) * 40, 0, 18);
+    estruturaDetail = `Tendência de alta — HH/HL${dowReversalUp ? " (reversão de Dow confirmada: rompeu o topo anterior)" : ""}. Deslocamento ${Math.round(Math.abs(dispNorm) * 100)}% do range.`;
   } else if (trendDown) {
     estruturaDir = -1;
-    estruturaScore = 52 + (lh ? 14 : 0) + (ll ? 14 : 0) + clamp(Math.abs(dispNorm) * 40, 0, 18);
-    estruturaDetail = `Tendência de baixa — topos e fundos descendentes (LH/LL). Deslocamento ${Math.round(Math.abs(dispNorm) * 100)}% do range.`;
+    estruturaScore = 54 + (lh ? 12 : 0) + (ll ? 12 : 0) + clamp(Math.abs(dispNorm) * 40, 0, 18);
+    estruturaDetail = `Tendência de baixa — LH/LL${dowReversalDown ? " (reversão de Dow confirmada: rompeu o fundo anterior)" : ""}. Deslocamento ${Math.round(Math.abs(dispNorm) * 100)}% do range.`;
+  } else if (accumulated) {
+    estruturaScore = 18;
+    estruturaDetail = "Mercado acumulado — pouca liquidez, direção indefinida, reações rápidas sem tendência.";
   } else {
-    estruturaScore = 22 + clamp(28 - Math.abs(dispNorm) * 60, 0, 28);
-    estruturaDetail = "Estrutura mista/lateral — sem HH/HL ou LH/LL claros. Nota de estrutura reduzida.";
+    estruturaScore = 30 + clamp(24 - Math.abs(dispNorm) * 50, 0, 24);
+    estruturaDetail = "Estrutura lateral — sem HH/HL ou LH/LL claros. Operável apenas nas bordas do range com gatilho de vela.";
   }
 
   const estrutura: ComponentScore = {
@@ -194,7 +264,15 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     detail: estruturaDetail,
   };
 
-  /* ---------------- FLUXO (peso 25) — coração do método ---------------- */
+  /* ================= ZONAS (S/R como faixa de rejeição) ================= */
+  const zones = buildZones(pv, Math.max(tol, atrVal * 0.8));
+  const resZone = nearestZone(zones, "R", closes[m - 1]);
+  const supZone = nearestZone(zones, "S", closes[m - 1]);
+  const atRes = !!resZone && Math.abs(win[m - 1].h - resZone.price) <= tol * 1.4;
+  const atSup = !!supZone && Math.abs(win[m - 1].l - supZone.price) <= tol * 1.4;
+  const nearZone = atRes || atSup;
+
+  /* ================= FLUXO (peso 25) ================= */
   let gross = 0;
   for (let i = 1; i < m; i++) gross += Math.abs(closes[i] - closes[i - 1]);
   const efficiency = gross > 0 ? Math.abs(disp) / gross : 0;
@@ -206,9 +284,8 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     controlSum += dir * (0.4 + 0.6 * clamp(cd.body / (atrVal || 1), 0, 1.4));
   }
   const control = clamp(Math.abs(controlSum) / last8.length, 0, 1);
-  const flowDir = Math.abs(dispNorm) > 0.06 ? Math.sign(disp) : 0;
+  const flowDir = Math.abs(dispNorm) > 0.05 ? Math.sign(disp) : 0;
 
-  // recuperação: quem recupera terreno mais rápido?
   let maxAdverse = 0;
   let run = 0;
   for (let i = 1; i < m; i++) {
@@ -218,11 +295,7 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   }
   const recoveryRatio = gross > 0 ? 1 - clamp(maxAdverse / gross, 0, 1) : 0;
 
-  const fluxoScore = clamp(
-    22 + efficiency * 42 + control * 22 + recoveryRatio * 16,
-    0,
-    100,
-  );
+  const fluxoScore = clamp(24 + efficiency * 42 + control * 22 + recoveryRatio * 16, 0, 100);
   const fluxo: ComponentScore = {
     label: "FLUXO",
     score: Math.round(fluxoScore),
@@ -231,13 +304,11 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     detail: `Eficiência ${Math.round(efficiency * 100)}% (distância útil/percurso), controle dos últimos candles ${Math.round(control * 100)}% ${flowDir > 0 ? "dos compradores" : flowDir < 0 ? "dos vendedores" : "neutro"}, recuperação ${Math.round(recoveryRatio * 100)}%.`,
   };
 
-  /* ---------------- ACELERAÇÃO (peso 20) ---------------- */
-  const bodyOf = (c: Candle) => c.body;
+  /* ================= ACELERAÇÃO (peso 20) ================= */
   const recent5 = win.slice(-5);
   const prev5 = win.slice(-10, -5);
-  const mean = (arr: number[]) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
   const bodyRatio =
-    mean(prev5.map(bodyOf)) > 0.01 ? mean(recent5.map(bodyOf)) / mean(prev5.map(bodyOf)) : 1;
+    mean(prev5.map((c) => c.body)) > 0.01 ? mean(recent5.map((c) => c.body)) / mean(prev5.map((c) => c.body)) : 1;
 
   let consec = 0;
   for (let i = win.length - 1; i > 0; i--) {
@@ -247,15 +318,28 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   }
   const lastClose = closes[m - 1];
   const prior = win.slice(-13, -1);
+  const priorHigh = Math.max(...prior.map((c) => c.h));
+  const priorLow = Math.min(...prior.map((c) => c.l));
   const breakout =
-    (flowDir >= 0 && lastClose > Math.max(...prior.map((c) => c.h))) ||
-    (flowDir < 0 && lastClose < Math.min(...prior.map((c) => c.l)));
+    (flowDir >= 0 && lastClose > priorHigh) || (flowDir < 0 && lastClose < priorLow);
+
+  // BOS moderno: fechamento do CORPO além do swing na direção do fluxo
+  const lastC = win[m - 1];
+  const bosUp = flowDir >= 0 && lastC.c > priorHigh && lastC.c - lastC.o > 0.5 * atrVal;
+  const bosDown = flowDir < 0 && lastC.c < priorLow && lastC.o - lastC.c > 0.5 * atrVal;
+  const bos = bosUp || bosDown;
+
+  // SWEEP: pavio fura o swing e o corpo fecha de volta (caça a stops)
+  const sweepHigh = lastC.h > priorHigh && lastC.c < priorHigh;
+  const sweepLow = lastC.l < priorLow && lastC.c > priorLow;
+  const sweep = sweepHigh || sweepLow;
 
   const acelScore = clamp(
     26 +
       clamp((bodyRatio - 0.6) * 34, -14, 30) +
       clamp(consec * 5, 0, 20) +
-      (breakout ? 18 : 0),
+      (breakout ? 16 : 0) +
+      (bos ? 10 : 0),
     0,
     100,
   );
@@ -264,29 +348,133 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     score: Math.round(acelScore),
     weight: 20,
     points: Math.round((acelScore * 20) / 100),
-    detail: `Corpos ${bodyRatio >= 1 ? "expandindo" : "reduzindo"} (${bodyRatio.toFixed(2)}×), ${consec} candle(s) consecutivo(s) no sentido do fluxo${breakout ? ", rompimento do range recente" : ""}.`,
+    detail: `Corpos ${bodyRatio >= 1 ? "expandindo" : "reduzindo"} (${bodyRatio.toFixed(2)}×), ${consec} candle(s) no sentido do fluxo${breakout ? ", rompimento do range" : ""}${bos ? " com BOS (corpo fechou além do swing)" : ""}${sweep ? " — sweep de liquidez detectado (pavio furou e fechou de volta)" : ""}.`,
   };
 
-  /* ---------------- DESACELERAÇÃO / EXAUSTÃO (texto) ---------------- */
+  /* ================= DESACELERAÇÃO / EXAUSTÃO ================= */
   const wickAvg = mean(recent5.map((c) => c.wickUp + c.wickDown));
-  const bodyAvg = mean(recent5.map(bodyOf));
+  const bodyAvg = mean(recent5.map((c) => c.body));
   const wickRatio = bodyAvg > 0.01 ? wickAvg / bodyAvg : 2;
   const progressRecent = Math.abs(closes[m - 1] - closes[m - Math.min(6, m)]) / 5;
   const progressWindow = Math.abs(disp) / m;
   const stalling = progressRecent < progressWindow * 0.55;
 
+  // CLÍMAX real: vela de força esticada TRAVADA em zona + perda de ritmo (o único veto de exaustão)
+  const climax =
+    lastC.body > 2 * atrVal &&
+    ((flowDir > 0 && atRes && lastC.wickUp > 0.5 * lastC.body) ||
+      (flowDir < 0 && atSup && lastC.wickDown > 0.5 * lastC.body)) &&
+    stalling;
+
   const desaceleracao =
     wickRatio > 1.3 || bodyRatio < 0.75 || stalling
-      ? `Sinais de exaustão: ${stalling ? "perda de ritmo no deslocamento, " : ""}pavios em relação ao corpo de ${wickRatio.toFixed(1)}×, corpos ${bodyRatio < 1 ? "menores" : "estáveis"}. Exaustão NÃO significa reversão — só cansaço.`
-      : "Sem sinais claros de exaustão — ritmo do movimento preservado.";
+      ? `Sinais de cansaço: ${stalling ? "perda de ritmo, " : ""}pavios/corpo de ${wickRatio.toFixed(1)}×, corpos ${bodyRatio < 1 ? "menores" : "estáveis"}${climax ? ". CLÍMAX: vela de força esticada travada na zona — últimas forças, esperar correção" : ". Cansaço NÃO é reversão"}.`
+      : "Sem sinais de exaustão — ritmo preservado.";
 
-  /* ---------------- TOPOS E FUNDOS ---------------- */
-  const lastHigh = highs[highs.length - 1];
-  const lastLow = lows[lows.length - 1];
+  /* ================= TOPOS E FUNDOS ================= */
   const posOf = (v: number) => Math.round(clamp(((v - Math.min(...closes)) / rangeVal) * 100, 0, 100));
-  const toposEFundos = `Último topo em ${lastHigh ? posOf(lastHigh.v) + "%" : "—"} e último fundo em ${lastLow ? posOf(lastLow.v) + "%" : "—"} do range · padrão ${trendUp ? "HH/HL (alta)" : trendDown ? "LH/LL (baixa)" : "misto/lateral"}.`;
+  const toposEFundos = `Último topo em ${lastHigh ? posOf(lastHigh.v) + "%" : "—"} e último fundo em ${lastLow ? posOf(lastLow.v) + "%" : "—"} do range · padrão ${trendUp ? "HH/HL (alta)" : trendDown ? "LH/LL (baixa)" : accumulated ? "acumulado" : "lateral"}${resZone ? ` · resistência ~${posOf(resZone.price)}% (${resZone.touches} toque(s))` : ""}${supZone ? ` · suporte ~${posOf(supZone.price)}% (${supZone.touches} toque(s))` : ""}.`;
 
-  /* ---------------- CONTEXTO (peso 15) ---------------- */
+  /* ================= PRICE ACTION — linguagem dos candles ================= */
+  const prev = win[m - 2];
+  const hits: Hit[] = [];
+
+  // martelo/pin bar na zona
+  const wickBuy = lastC.wickDown >= 2 * Math.max(lastC.body, 0.05 * atrVal);
+  const wickSell = lastC.wickUp >= 2 * Math.max(lastC.body, 0.05 * atrVal);
+  if (atSup && wickBuy) hits.push({ name: "martelo/pin bar no suporte", dir: 1, weight: 22, note: "rejeição de compra na zona de suporte" });
+  if (atRes && wickSell) hits.push({ name: "estrela cadente na resistência", dir: -1, weight: 22, note: "rejeição de venda na zona de resistência" });
+
+  // engolimento em zona
+  if (prev) {
+    const bullEngulf = lastC.c > lastC.o && prev.c < prev.o && lastC.body > 1.5 * prev.body && lastC.c >= prev.o && lastC.o <= prev.c;
+    const bearEngulf = lastC.c < lastC.o && prev.c > prev.o && lastC.body > 1.5 * prev.body && lastC.c <= prev.o && lastC.o >= prev.c;
+    if ((bullEngulf && (atSup || flowDir > 0)) || (bullEngulf && sweepLow)) hits.push({ name: "engolimento de alta", dir: 1, weight: 20, note: "compradores absorveram a vela anterior" });
+    if ((bearEngulf && (atRes || flowDir < 0)) || (bearEngulf && sweepHigh)) hits.push({ name: "engolimento de baixa", dir: -1, weight: 20, note: "vendedores absorveram a vela anterior" });
+  }
+
+  // COMANDO: corpo grande com pouco pavio em zona/fundo de canal
+  const comando = lastC.body > 1.25 * atrVal && lastC.wickUp + lastC.wickDown < 0.8 * lastC.body;
+  if (comando && atSup && lastC.c > lastC.o) hits.push({ name: "vela de comando de alta", dir: 1, weight: 24, note: "corpo de força confirmando o suporte" });
+  if (comando && atRes && lastC.c < lastC.o) hits.push({ name: "vela de comando de baixa", dir: -1, weight: 24, note: "corpo de força confirmando a resistência" });
+
+  // DESCANSO: doji/quase-doji com extremos após série de forças = CONTINUAÇÃO
+  const descanso = lastC.body < 0.35 * atrVal && lastC.wickUp + lastC.wickDown > 1.1 * atrVal && consec >= 3;
+  if (descanso && flowDir !== 0) hits.push({ name: "vela de descanso", dir: flowDir > 0 ? 1 : -1, weight: 14, note: "pausa após série de forças → continuação" });
+
+  // W (fundo duplo) / M (topo duplo)
+  const l1 = lows[lows.length - 2];
+  const l2 = lows[lows.length - 1];
+  const h1 = highs[highs.length - 2];
+  const h2 = highs[highs.length - 1];
+  if (l1 && l2 && Math.abs(l1.v - l2.v) <= 0.6 * atrVal) {
+    const midHigh = Math.max(...win.slice(l1.i, l2.i + 1).map((c) => c.h));
+    if (closes[m - 1] > midHigh) hits.push({ name: "W (fundo duplo)", dir: 1, weight: 24, note: "suporte testado 2× e rompimento do topo do meio" });
+  }
+  if (h1 && h2 && Math.abs(h1.v - h2.v) <= 0.6 * atrVal) {
+    const midLow = Math.min(...win.slice(h1.i, h2.i + 1).map((c) => c.l));
+    if (closes[m - 1] < midLow) hits.push({ name: "M (topo duplo)", dir: -1, weight: 24, note: "resistência testada 2× e quebra do fundo do meio" });
+  }
+
+  // CORREÇÃO 50–70% da vela de força (regra do material 2)
+  let corrected5070 = false;
+  for (let k = Math.max(1, m - 8); k < m - 1; k++) {
+    const f = win[k];
+    if (f.body < 1.5 * atrVal) continue;
+    const buyForce = f.c > f.o;
+    const top = buyForce ? f.c : f.o;
+    const bot = buyForce ? f.o : f.c;
+    const seg = win.slice(k + 1);
+    if (buyForce && flowDir >= 0) {
+      const minLow = Math.min(...seg.map((c) => c.l));
+      const retr = (top - minLow) / Math.max(f.body, 1e-6);
+      if (retr >= 0.45 && retr <= 0.75 && closes[m - 1] > minLow) corrected5070 = true;
+    } else if (!buyForce && flowDir <= 0) {
+      const maxHigh = Math.max(...seg.map((c) => c.h));
+      const retr = (maxHigh - bot) / Math.max(f.body, 1e-6);
+      if (retr >= 0.45 && retr <= 0.75 && closes[m - 1] < maxHigh) corrected5070 = true;
+    }
+  }
+  if (corrected5070 && flowDir !== 0) {
+    hits.push({ name: "correção 50–70% da vela de força", dir: flowDir > 0 ? 1 : -1, weight: 20, note: "pullback clássico sobre a zona rompida — gatilho de continuação" });
+  }
+
+  // 3º toque de canal/suporte com gatilho
+  const thirdTouchBuy = supZone !== null && supZone.touches >= 3 && (wickBuy || comando && lastC.c > lastC.o || hits.some((h) => h.dir === 1));
+  const thirdTouchSell = resZone !== null && resZone.touches >= 3 && (wickSell || comando && lastC.c < lastC.o || hits.some((h) => h.dir === -1));
+  if (thirdTouchBuy) hits.push({ name: "3º toque do suporte com gatilho", dir: 1, weight: 16, note: "reteste maduro da zona — gatilho de canal" });
+  if (thirdTouchSell) hits.push({ name: "3º toque da resistência com gatilho", dir: -1, weight: 16, note: "reteste maduro da zona — gatilho de canal" });
+
+  const buyHits = hits.filter((h) => h.dir === 1);
+  const sellHits = hits.filter((h) => h.dir === -1);
+  const bestBuy = buyHits.reduce((a, b) => (b.weight > (a?.weight ?? -1) ? b : a), undefined as Hit | undefined);
+  const bestSell = sellHits.reduce((a, b) => (b.weight > (a?.weight ?? -1) ? b : a), undefined as Hit | undefined);
+
+  // gatilho nas bordas do range (lateral operável — material 2)
+  const edgeBuy = lateral && atSup && bestBuy !== undefined;
+  const edgeSell = lateral && atRes && bestSell !== undefined;
+
+  const paScore = clamp(
+    34 +
+      (bestBuy || bestSell ? Math.max(bestBuy?.weight ?? 0, bestSell?.weight ?? 0) * 1.6 : 0) +
+      (nearZone ? 12 : -8) +
+      (bos ? 10 : 0) +
+      (sweep ? 8 : 0),
+    0,
+    100,
+  );
+  const paNotes = hits.map((h) => h.name).join(", ");
+  const priceAction: ComponentScore = {
+    label: "PRICE ACTION",
+    score: Math.round(paScore),
+    weight: 10,
+    points: Math.round((paScore * 10) / 100),
+    detail: hits.length
+      ? `Gatilhos: ${paNotes}. Preço ${nearZone ? "em zona de rejeição" : "no meio do range (sem zona)"}${bos ? " · BOS" : ""}${sweep ? " · sweep de liquidez" : ""}.`
+      : `Sem gatilho de vela. Preço ${nearZone ? "em zona de rejeição" : "no meio do range (sem zona)"}${sweep ? " · sweep de liquidez" : ""}.`,
+  };
+
+  /* ================= CONTEXTO (peso 15) ================= */
   const half = Math.floor(m / 2);
   const firstDisp = closes[half] - closes[0];
   const secondDisp = closes[m - 1] - closes[half];
@@ -296,16 +484,15 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const last10Range = Math.max(...last10.map((c) => c.h)) - Math.min(...last10.map((c) => c.l));
   const compressed = last10Range < rangeVal * 0.32;
 
-  // explosão já concluída: expansão forte seguida de estagnação
-  const explosionDone =
-    bodyRatio < 0.85 &&
-    clamp(Math.abs(dispNorm), 0, 1) > 0.45 &&
-    stalling &&
-    consec === 0;
+  // pós-expansão sem correção: risco, NÃO veto (anti-conservadorismo)
+  const postExpansion = bodyRatio < 0.9 && Math.abs(dispNorm) > 0.4 && stalling;
 
-  const imgQ = clamp(input.imageQuality, 0, 100);
   const contextoScore = clamp(
-    imgQ * 0.3 + (aligned ? 32 : 12) + (compressed ? 6 : 30) + (explosionDone ? -12 : 0),
+    (aligned ? 62 : 34) +
+      (compressed ? 8 : 22) +
+      (nearZone ? 12 : 0) +
+      (postExpansion ? -8 : 0) +
+      (accumulated ? -22 : 0),
     0,
     100,
   );
@@ -314,35 +501,19 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     score: Math.round(contextoScore),
     weight: 15,
     points: Math.round((contextoScore * 15) / 100),
-    detail: `Qualidade da captura ${Math.round(imgQ)}%, tendência do início ${aligned ? "coerente" : "divergente"} com a ação recente${compressed ? ", mercado em compressão" : ""}${explosionDone ? ", explosão recente já concluída" : ""}.`,
+    detail: `Tendência do início ${aligned ? "coerente" : "divergente"} com a ação recente${compressed ? ", compressão" : ""}${nearZone ? ", preço em zona-chave" : ", preço fora de zona (meio do range)"}${postExpansion ? ", pós-expansão sem correção (risco)" : ""}${accumulated ? ", mercado acumulado" : ""}.`,
   };
 
-  /* ---------------- PRICE ACTION (peso 10) ---------------- */
-  const last3 = win.slice(-3);
-  const rejection = last3.some((c) => c.wickUp + c.wickDown > 1.8 * Math.max(c.body, 0.2));
-  const prev = win[m - 2];
-  const last = win[m - 1];
-  const engulfing = !!prev && last.body > 1.5 * prev.body && last.c >= last.o !== prev.c >= prev.o;
-
-  const paScore = clamp(
-    40 + (rejection ? 22 : 0) + (engulfing ? 18 : 0) + (breakout ? 14 : 0) + (aligned ? 10 : 0),
-    0,
-    100,
-  );
-  const priceAction: ComponentScore = {
-    label: "PRICE ACTION",
-    score: Math.round(paScore),
-    weight: 10,
-    points: Math.round((paScore * 10) / 100),
-    detail: `${rejection ? "Rejeições (pavios longos) nas extremidades; " : ""}${engulfing ? "candle envolvente; " : ""}${breakout ? "rompimento com candle de força; " : ""}${!rejection && !engulfing && !breakout ? "sem padrão de candle dominante" : ""}.`,
-  };
-
-  /* ---------------- INDICADORES (peso 10) — proxy RSI/EMA dos closes ---------------- */
+  /* ================= INDICADORES (peso 10) — UMA família, sem dupla contagem ================= */
   const rsiV = Math.round(ind.rsi);
-  const rsiPenalty = (dir: number) =>
-    (dir > 0 && ind.rsi > 76) || (dir < 0 && ind.rsi < 24) ? -16 : 0;
+  const bandUp = rsiV >= 40 && rsiV <= 82; // banda saudável de alta (anti-conservadorismo)
+  const bandDown = rsiV >= 18 && rsiV <= 60;
+  const bandHealthy = (flowDir >= 0 && bandUp) || (flowDir < 0 && bandDown) || flowDir === 0;
+  const emaAligned = ind.emaFastAbove === (flowDir >= 0);
+  // RSI esticado NÃO é punição; só quebra de banda reduz
+  const bandBroken = (flowDir > 0 && rsiV < 38) || (flowDir < 0 && rsiV > 62);
   const indScore = clamp(
-    50 + (ind.emaFastAbove === (flowDir >= 0) ? 22 : -12) + rsiPenalty(flowDir || 1) + clamp(Math.abs(ind.momentum) * 140, 0, 14),
+    52 + (emaAligned ? 20 : -10) + (bandHealthy ? 16 : -8) + (bandBroken ? -14 : 0) + clamp(Math.abs(ind.momentum) * 120, 0, 12),
     0,
     100,
   );
@@ -351,70 +522,77 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     score: Math.round(indScore),
     weight: 10,
     points: Math.round((indScore * 10) / 100),
-    detail: `RSI(14) estimado em ${rsiV}${rsiV > 72 ? " (sobrecompra)" : rsiV < 28 ? " (sobrevenda)" : ""}, EMA9 ${ind.emaFastAbove ? "acima" : "abaixo"} da EMA21.`,
+    detail: `RSI(14) ${rsiV}${bandHealthy ? " dentro da banda saudável" : " fora da banda do fluxo"} (esticado NÃO é venda sozinho), EMA9 ${ind.emaFastAbove ? "acima" : "abaixo"} da EMA21 (S/R dinâmica). Família única de evidência.`,
   };
 
-  /* ---------------- NOTA ponderada ---------------- */
+  /* ================= NOTA (sem dupla contagem) ================= */
   const components = [estrutura, fluxo, aceleracao, contexto, priceAction, indicadores];
   let nota = components.reduce((acc, c) => acc + c.points, 0);
   const aumenta: string[] = [];
   const reduz: string[] = [];
 
-  /* -------- Biblioteca de WIN (aumenta a nota) -------- */
-  const pullbackShallow = maxAdverse / (gross || 1) < 0.38 && Math.abs(dispNorm) > 0.18 && consec >= 1;
+  /* -------- Biblioteca de WIN -------- */
+  const pullbackShallow = maxAdverse / (gross || 1) < 0.38 && Math.abs(dispNorm) > 0.15 && consec >= 1;
   if (pullbackShallow && flowDir !== 0) {
+    nota += 7;
+    aumenta.push("WIN · Continuação após pullback raso — fluxo dominante retomando (+7).");
+  }
+  if (corrected5070) {
     nota += 8;
-    aumenta.push("WIN · Continuação após pullback raso — fluxo dominante retomando (+" + 8 + ").");
+    aumenta.push("WIN · Correção de 50–70% da vela de força com pivô formado (+8).");
   }
   if (compressed && breakout && bodyRatio > 1.1) {
     nota += 8;
-    aumenta.push("WIN · Expansão saindo da compressão — energia acumulada liberada (+8).");
+    aumenta.push("WIN · Expansão saindo da compressão (+8).");
   }
-  if (breakout && rejection && (flowDir || 0) !== 0) {
+  if (bestBuy && flowDir > 0 && nearZone) {
     nota += 6;
-    aumenta.push("WIN · Rompimento com rejeição no sentido contrário segurando o movimento (+6).");
+    aumenta.push(`WIN · ${bestBuy.name} em zona-chave (${bestBuy.note}) (+6).`);
+  }
+  if (bestSell && flowDir < 0 && nearZone) {
+    nota += 6;
+    aumenta.push(`WIN · ${bestSell.name} em zona-chave (${bestSell.note}) (+6).`);
   }
   if (control > 0.62) {
     nota += 5;
     aumenta.push(`WIN · Controle confirmado — ${Math.round(control * 100)}% dos últimos candles do lado do fluxo (+5).`);
   }
+  if (sweep && flowDir !== 0) {
+    nota += 5;
+    aumenta.push("WIN · Sweep de liquidez — stops capturados antes do movimento (+5).");
+  }
 
-  /* -------- Biblioteca de LOSS (reduz/veta) -------- */
+  /* -------- Biblioteca de LOSS (só com evidência real) -------- */
   const vetoes: string[] = [];
-
-  // Desaceleração ≠ reversão: sinal contra-tendência só com exaustão
   const counterTrend = flowDir !== 0 && estruturaDir !== 0 && flowDir !== estruturaDir;
 
-  // Recuperação ≠ continuação: sinal no sentido de uma recuperação após movimento adverso
   const recoveryOnly = maxAdverse / (gross || 1) > 0.5 && consec <= 2 && Math.abs(dispNorm) < 0.12;
   if (recoveryOnly) {
     nota -= 12;
     reduz.push("LOSS · Recuperação ≠ continuação — parte do move é só recuperação de terreno (−12).");
   }
 
-  // Comprar depois da expansão: entrar quando a explosão já estourou
-  if (explosionDone) {
-    vetoes.push("LOSS · Explosão já concluída — comprar/depois da expansão é o erro clássico do histórico.");
+  // exaustão real é o ÚNICO veto de movimento forte (anti-conservadorismo)
+  if (climax) {
+    vetoes.push("LOSS · Clímax/exaustão confirmado — vela esticada travada na zona com perda de ritmo.");
   }
 
-  // Desaceleração não vira reversão sem quebra de estrutura
-  if ((wickRatio > 1.6 || bodyRatio < 0.7) && lateral && Math.abs(dispNorm) < 0.1) {
-    nota -= 10;
-    reduz.push("LOSS · Desaceleração ≠ reversão — exaustão em mercado lateral não gera entrada (−10).");
-  }
-
-  // Entrada no meio do movimento (longe de zona de valor)
-  if (consec >= 4 && !breakout && bodyRatio < 1.1 && Math.abs(dispNorm) > 0.3) {
+  // pós-expansão sem pullback: risco (penalidade), não veto
+  if (postExpansion && !nearZone) {
     nota -= 8;
-    reduz.push("LOSS · Entrada no meio do movimento — preço já esticado sem novo rompimento (−8).");
+    reduz.push("LOSS · Pós-expansão sem correção e fora de zona — preço longe de zona de valor (−8).");
   }
 
-  if (rejection && engulfing && last3.length && (flowDir || 0) === 0) {
-    nota -= 6;
-    reduz.push("LOSS · Pavio longo não é reversão sozinho — sem confirmação de fluxo (−6).");
+  if ((wickRatio > 1.6 || bodyRatio < 0.7) && lateral && Math.abs(dispNorm) < 0.1 && !edgeBuy && !edgeSell) {
+    nota -= 10;
+    reduz.push("LOSS · Desaceleração em lateral sem gatilho nas bordas — exaustão não gera entrada (−10).");
   }
 
-  /* -------- APRENDIZADOS APLICADOS (Cap. 8 — regras do usuário) -------- */
+  if (counterTrend && recoveryOnly) {
+    reduz.push("LOSS · Sinal contra a estrutura maior sem quebra de estrutura (Dow) confirmada.");
+  }
+
+  /* -------- APRENDIZADOS (Cap. 8 — regras evolutivas) -------- */
   const aprendizados: string[] = [];
   for (const rule of input.rules) {
     const matches =
@@ -423,41 +601,59 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
       (rule.trigger === "venda" && flowDir < 0);
     if (!matches) continue;
     nota += rule.delta;
-    aprendizados.push(
-      `${rule.text} (${rule.delta > 0 ? "+" : ""}${rule.delta}) — regra evolutiva aplicada.`,
-    );
+    aprendizados.push(`${rule.text} (${rule.delta > 0 ? "+" : ""}${rule.delta}) — regra evolutiva aplicada.`);
   }
 
   nota = clamp(Math.round(nota), 0, 100);
 
-  /* ---------------- DECISÃO / SEM ENTRADA (Cap. 9) ---------------- */
+  /* ================= DECISÃO ================= */
   const motivosSemEntrada: string[] = [];
-  if (reading.quality < 40) motivosSemEntrada.push("Imagem/extração fraca — leitura dos candles pouco confiável.");
-  if (imgQ < 45) motivosSemEntrada.push("Imagem ruim — qualidade da captura abaixo do mínimo do laboratório.");
-  if (lateral && Math.abs(dispNorm) < 0.1) motivosSemEntrada.push("Mercado neutro — sem direção definida.");
-  if (compressed && !breakout) motivosSemEntrada.push("Compressão — aguardar rompimento antes de entrar.");
+  if (accumulated) motivosSemEntrada.push("Mercado acumulado — pouca liquidez, sem direção: não operável.");
+  if (lateral && !edgeBuy && !edgeSell) {
+    motivosSemEntrada.push(
+      nearZone
+        ? "Lateral na zona, mas sem gatilho de vela (martelo/engolimento/comando) — aguardar o padrão se formar."
+        : "Lateral no meio do range — entradas só nas bordas com gatilho de vela.",
+    );
+  }
+  if (lateral && compressed && !breakout && !edgeBuy && !edgeSell && !motivosSemEntrada.some((x) => x.includes("Lateral"))) {
+    motivosSemEntrada.push("Compressão sem rompimento — aguardar definição.");
+  }
   if (counterTrend && recoveryOnly) motivosSemEntrada.push("Conflito entre estrutura e fluxo — sinais opostos.");
   for (const v of vetoes) motivosSemEntrada.push(v);
-  if (motivosSemEntrada.length === 0 && nota < 60) {
-    motivosSemEntrada.push(`Nota final ${nota}/100 abaixo do limiar operacional (60).`);
+
+  // gatilho exigido: fora de tendência clara, sem gatilho = sem entrada
+  const triggerDir: 1 | -1 | 0 =
+    bestBuy && !bestSell ? 1 : bestSell && !bestBuy ? -1 : bestBuy && bestSell ? 0 : 0;
+  if (!trendUp && !trendDown && triggerDir === 0 && motivosSemEntrada.length === 0) {
+    motivosSemEntrada.push("Sem gatilho de vela confirmado — não forçar entrada.");
   }
 
-  const dir = flowDir !== 0 && flowDir === estruturaDir ? flowDir : 0;
+  // direção final: estrutura+fluxo de acordo; em lateral, gatilho de borda + fluxo do bounce
+  let dir = flowDir !== 0 && flowDir === estruturaDir ? flowDir : 0;
+  if (dir === 0 && (edgeBuy || edgeSell)) {
+    const edgeDir = edgeBuy && !edgeSell ? 1 : edgeSell && !bestBuy ? -1 : 0;
+    if (edgeDir !== 0 && (flowDir === 0 || flowDir === edgeDir)) dir = edgeDir;
+  }
   if (dir === 0 && motivosSemEntrada.length === 0) {
     motivosSemEntrada.push("Estrutura e fluxo não confirmam a mesma direção.");
+  }
+  if (motivosSemEntrada.length === 0 && nota < 60) {
+    motivosSemEntrada.push(`Nota final ${nota}/100 abaixo do limiar operacional (60).`);
   }
 
   const sinal: Sinal =
     motivosSemEntrada.length === 0 && dir !== 0 ? (dir > 0 ? "COMPRA" : "VENDA") : "SEM ENTRADA";
 
+  const confluence = hits.length;
   const confianca = Math.round(
-    clamp(nota * 0.62 + reading.quality * 0.22 + (dir !== 0 ? 14 : 0) + (aligned ? 6 : 0), 0, 99),
+    clamp(nota * 0.58 + reading.quality * 0.16 + (dir !== 0 ? 16 : 0) + Math.min(confluence * 4, 12) + (aligned ? 6 : 0), 0, 99),
   );
 
   const vereditoFinal =
     sinal === "SEM ENTRADA"
       ? `SEM ENTRADA no ${input.assetName} — ${motivosSemEntrada[0]} Não forçar operação: dizer "não" também é decisão.`
-      : `${sinal} no ${input.assetName} — nota ${nota}/100 e confiança ${confianca}%. ${estruturaDetail} Fluxo e estrutura confirmam a mesma direção; respeitar gestão de risco.`;
+      : `${sinal} no ${input.assetName} — nota ${nota}/100 e confiança ${confianca}%. ${estruturaDetail} ${bestBuy && dir > 0 ? `Gatilho: ${bestBuy.name}. ` : bestSell && dir < 0 ? `Gatilho: ${bestSell.name}. ` : ""}Fluxo e estrutura confirmam a mesma direção; respeitar gestão de risco.`;
 
   const report: JarvisReport = {
     ativo: input.assetName,
