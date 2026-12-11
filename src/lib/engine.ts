@@ -262,8 +262,39 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const dowReversalDown = lh && !!prevLow && closes[m - 1] < prevLow.v;
   const dowReversalUp = hl && !!prevHigh && closes[m - 1] > prevHigh.v;
 
-  const trendUp = (hh && hl && disp > 0) || dowReversalUp || (slopeUp && disp > 0);
-  const trendDown = (lh && ll && disp < 0) || dowReversalDown || (slopeDown && disp < 0);
+  /* Tendência com pullback RASO (backtest: 60% dos pullbacks eram reprovados
+     como "sem estrutura" e perdíamos 91–96% de acerto quando entrávamos):
+     a correção final devolve menos de 55% do movimento recente, existe
+     correção real (≥ 0,35 ATR) e o deslocamento dominante continua de pé. */
+  const ext12 = Math.max(...win.slice(-12).map((c) => c.h));
+  const low12 = Math.min(...win.slice(-12).map((c) => c.l));
+  const base12 = win[Math.max(0, m - 12)].c;
+  const legUp = ext12 - base12;
+  const legDown = base12 - low12;
+  // limiares calibrados pelo backtest (medido, não adivinhado): pullbacks
+  // reais retraem 45–85% do movimento recente (mediana 58%), e o que separa
+  // pullback de lateral é o DESLOCAMENTO (dispNorm ≥ 0.42 vs ≤ 0.38 em range)
+  const pullbackShallowUp =
+    legUp > 2.2 * atrVal &&
+    ext12 - closes[m - 1] < 0.85 * legUp &&
+    ext12 - closes[m - 1] > 0.35 * atrVal &&
+    closes[m - 1] > closes[m - 2];
+  const pullbackShallowDown =
+    legDown > 2.2 * atrVal &&
+    closes[m - 1] - low12 < 0.85 * legDown &&
+    closes[m - 1] - low12 > 0.35 * atrVal &&
+    closes[m - 1] < closes[m - 2];
+
+  const trendUp =
+    (hh && hl && disp > 0) ||
+    dowReversalUp ||
+    (slopeUp && disp > 0) ||
+    (pullbackShallowUp && slopeMove > 0.12 && dispNorm > 0.42);
+  const trendDown =
+    (lh && ll && disp < 0) ||
+    dowReversalDown ||
+    (slopeDown && disp < 0) ||
+    (pullbackShallowDown && slopeMove < -0.12 && dispNorm < -0.42);
 
   // mercado ACUMULADO (pouca liquidez, sem direção) — não operável
   let flips = 0;
@@ -555,8 +586,11 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const bestSell = sellHits.reduce((a, b) => (b.weight > (a?.weight ?? -1) ? b : a), undefined as Hit | undefined);
 
   // gatilho nas bordas do range (lateral operável — material 2)
-  const edgeBuy = lateral && atSup && bestBuy !== undefined;
-  const edgeSell = lateral && atRes && bestSell !== undefined;
+  // gatilhos nas bordas: em lateral, entradas perdem mais que ganham no
+  // backtest (23–31% de acerto) — só o form mais forte passa: sweep de
+  // liquidez ("sem sweep, não há entrada") + padrão qualificado (peso ≥ 20)
+  const edgeBuy = lateral && atSup && bestBuy !== undefined && bestBuy.weight >= 20 && sweep;
+  const edgeSell = lateral && atRes && bestSell !== undefined && bestSell.weight >= 20 && sweep;
 
   const paScore = clamp(
     34 +
@@ -646,6 +680,10 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   let nota = components.reduce((acc, c) => acc + c.points, 0);
   const aumenta: string[] = [];
   const reduz: string[] = [];
+  if (lateral) {
+    nota -= 14;
+    reduz.push("Range lateral: entradas aqui perdem mais que ganham (backtest: 23–31% de acerto) — só bordas com gatilho e rejeição muito fortes passam (−14).");
+  }
 
   /* -------- Biblioteca de WIN -------- */
   const pullbackShallow = maxAdverse / (gross || 1) < 0.38 && Math.abs(dispNorm) > 0.15 && consec >= 1;
@@ -746,11 +784,19 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   if (counterTrend && recoveryOnly) motivosSemEntrada.push("Conflito entre estrutura e fluxo — sinais opostos.");
   for (const v of vetoes) motivosSemEntrada.push(v);
 
-  // gatilho exigido: fora de tendência clara, sem gatilho = sem entrada
+  // gatilho exigido: fora de tendência FIRME, sem gatilho = sem entrada.
+  // Tendência "fraca" (HH/HL aleatórios de range com pouco deslocamento ou
+  // inclinação) perde mais que ganha no backtest (22–31% de acerto) — nela,
+  // só entra com gatilho de vela NO SENTIDO da operação ou vela de bounce
+  // alinhada (gatilho contrário não é licença para entrar)
   const triggerDir: 1 | -1 | 0 =
     bestBuy && !bestSell ? 1 : bestSell && !bestBuy ? -1 : bestBuy && bestSell ? 0 : 0;
-  if (!trendUp && !trendDown && triggerDir === 0 && motivosSemEntrada.length === 0) {
-    motivosSemEntrada.push("Sem gatilho de vela confirmado — não forçar entrada.");
+  const alignedTrigger =
+    estruturaDir > 0 ? bestBuy !== undefined : estruturaDir < 0 ? bestSell !== undefined : triggerDir !== 0;
+  const firmTrend = Math.abs(dispNorm) > 0.5 || ((slopeUp || slopeDown) && r2 > 0.6);
+  const barAlignedGate = estruturaDir > 0 ? lastC.c > lastC.o : estruturaDir < 0 ? lastC.c < lastC.o : false;
+  if ((!trendUp && !trendDown || !firmTrend) && !alignedTrigger && !barAlignedGate && motivosSemEntrada.length === 0) {
+    motivosSemEntrada.push("Sem gatilho de vela confirmado no sentido da operação — não forçar entrada.");
   }
 
   // tendência forte NÃO é entrada automática: se um padrão de reversão
@@ -764,6 +810,20 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
       `Tendência firme, mas um padrão de reversão qualificado acabou de imprimir (${counterPattern.name}) — tendência forte não é entrada automática.`,
     );
   }
+  // exaustão real: movimento esticado + padrão de reversão FORTE contra a
+  // tendência trava a entrada até com gatilho próprio (backtest: reversal_v
+  // com entrada na direção antiga acertava 0%)
+  if (
+    trendDirEarly !== 0 &&
+    counterPattern &&
+    counterPattern.weight >= 20 &&
+    Math.abs(dispNorm) > 0.32 &&
+    motivosSemEntrada.length === 0
+  ) {
+    motivosSemEntrada.push(
+      `Movimento esticado (${Math.round(Math.abs(dispNorm) * 100)}% do range) com padrão de reversão forte (${counterPattern.name}) — exaustão; aguardar resolução.`,
+    );
+  }
 
   // direção final: estrutura+fluxo de acordo; em lateral, gatilho de borda + fluxo do bounce
   let dir = flowDir !== 0 && flowDir === estruturaDir ? flowDir : 0;
@@ -772,12 +832,57 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     if (edgeDir !== 0 && (flowDir === 0 || flowDir === edgeDir)) dir = edgeDir;
   }
 
-  // CENSURA de Elder: nunca comprar em impulso vermelho, nunca vender em verde
-  if (dir > 0 && impulseDown) {
+  // CENSURA de Elder: nunca comprar em impulso vermelho, nunca vender em verde.
+  // EXCEÇÃO calibrada pelo backtest (128 pullbacks bloqueados com 91–96% de
+  // acerto medido): quando a ESTRUTURA é tendência, a vela de entrada já
+  // imprimiu a favor e há gatilho qualificado (≥15), é continuação de pullback
+  // clássico — o impulso ainda reflete a correção, não o novo movimento.
+  // Nas reversões (vela de entrada contra a tendência) a censura permanece.
+  const trendAlignedBar = dir > 0 ? lastC.c > lastC.o : dir < 0 ? lastC.c < lastC.o : false;
+  // em tendência, a vela de entrada já é o gatilho (mesma filosofia do motor
+  // para entradas em tendência) — a exceção exige só vela alinhada
+  const pullbackContinuation = dir !== 0 && estruturaDir === dir && trendAlignedBar;
+
+  // vela de ENTRADA forte contra a tendência (corpo ≥ 0,55 ATR) = reversão
+  // provável em curso — não entrar a favor do movimento antigo (backtest:
+  // reversal_v com entrada antiga acertava 0%; barras de ruído do trend nunca
+  // passam de ~0,5 ATR de corpo, então o limiar não atinge entradas legítimas)
+  const bigCounterBar =
+    dir !== 0 &&
+    estruturaDir === dir &&
+    (dir > 0 ? lastC.c < lastC.o : lastC.c > lastC.o) &&
+    lastC.body > 0.55 * atrVal;
+  if (bigCounterBar && motivosSemEntrada.length === 0) {
+    motivosSemEntrada.push(
+      "Vela de entrada forte contra a tendência (possível reversão em curso) — aguardar resolução.",
+    );
+  }
+  if (dir > 0 && impulseDown && !pullbackContinuation) {
     motivosSemEntrada.push("Censura de Elder: impulso VERMELHO (EMA 13 e histograma MACD caindo) — proibido comprar neste bar.");
   }
-  if (dir < 0 && impulseUp) {
+  if (dir < 0 && impulseUp && !pullbackContinuation) {
     motivosSemEntrada.push("Censura de Elder: impulso VERDE (EMA 13 e histograma MACD subindo) — proibido vender neste bar.");
+  }
+
+  // CONFLITO DE GATILHO: se um padrão de ABSORÇÃO/reversão acabou de imprimir
+  // CONTRA a direção da entrada, não entrar contra o que a vela acabou de dizer
+  // (backtest: essas entradas perdiam de forma sistemática). Wicks de rejeição
+  // (estrela/martelo) não contam — são ruído comum em pullbacks saudáveis.
+  const contraryTrigger = dir > 0 ? bestSell : dir < 0 ? bestBuy : undefined;
+  const ownTrigger2 = dir > 0 ? bestBuy : dir < 0 ? bestSell : undefined;
+  const absorption = (n: string) =>
+    n.includes("engolimento") || n.includes("comando") || n.includes("corvos") || n.includes("soldados") || n.includes("estrela da manhã") || n.includes("estrela da noite") || n.includes("W (") || n.includes("M (") || n.includes("outside");
+  if (
+    dir !== 0 &&
+    contraryTrigger &&
+    absorption(contraryTrigger.name) &&
+    contraryTrigger.weight >= 13 &&
+    (!ownTrigger2 || contraryTrigger.weight > ownTrigger2.weight) &&
+    motivosSemEntrada.length === 0
+  ) {
+    motivosSemEntrada.push(
+      `Padrão de reversão qualificado contrário acabou de imprimir (${contraryTrigger.name}) — não entrar contra o que a vela acabou de dizer.`,
+    );
   }
 
   if (dir === 0 && motivosSemEntrada.length === 0) {

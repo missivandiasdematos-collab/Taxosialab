@@ -178,11 +178,6 @@ export function extractCandlesFromImageData(px: ImageDataLike): ChartReading {
     }
 
     maskUiBlocks(ink, W, H);
-    if ((globalThis as Record<string, unknown>).__DBGINK) {
-      let ic = 0;
-      for (let i = 0; i < W * H; i++) if (ink[i]) ic++;
-      console.log(`[dbg] passo ${pass}: tinta=${ic}`);
-    }
 
     const { candles, dirConf } = candlesFromInk(ink, W, H, d);
     pruneBaselineJunk(candles);
@@ -412,9 +407,6 @@ function pruneBaselineJunk(candles: Candle[]): void {
   }
   const junkKeys = new Set<number>();
   for (const [k, n] of byLo) if (n >= 8) junkKeys.add(k);
-  if ((globalThis as Record<string, unknown>).__DBGINK) {
-    console.log("[dbg] prune: total", candles.length, "bare", bare.length, "keys", JSON.stringify([...byLo.entries()].slice(0, 10)), "junk", JSON.stringify([...junkKeys]));
-  }
   if (junkKeys.size === 0) return;
   for (let i = candles.length - 1; i >= 0; i--) {
     const c = candles[i];
@@ -570,10 +562,6 @@ function candlesFromInk(
 
   const candles: Candle[] = [];
 
-  if ((globalThis as Record<string, unknown>).__DBGINK) {
-    console.log("[dbg] clusters:", groups.map(([a, b]) => `${a}-${b}(${b - a + 1}px)`).join(" "));
-    console.log("[dbg] pós-corte:", clusters.map(([a, b]) => `${a}-${b}(${b - a + 1})`).join(" "));
-  }
   for (const [x0, x1] of clusters) {
     const width = x1 - x0 + 1;
     if (width > maxW * 1.6) continue;
@@ -891,6 +879,20 @@ function assignDirections(candles: Candle[]): number {
   for (let i = 0; i < pts.length; i++) pts[i].bullish = assign[i] === bullClass;
 
   const sep = Math.sqrt((cr[0] - cr[1]) ** 2 + (cg[0] - cg[1]) ** 2 + (cb[0] - cb[1]) ** 2);
+
+  /* Cores aprendidas: com duas cores dominantes bem separadas, um corpo
+     longe de AMBAS é ruído (texto, borda, reflexo) — não é vela.
+     Isso tira o "barulho" da identificação sem tocar nas velas reais. */
+  if (pts.length >= 10 && sep >= 25) {
+    const maxD = sep * 1.15;
+    for (let i = candles.length - 1; i >= 0; i--) {
+      const c = candles[i] as ExtCandle;
+      if (c._r === undefined) continue;
+      const d0 = Math.sqrt((c._r - cr[0]) ** 2 + (c._g! - cg[0]) ** 2 + (c._b! - cb[0]) ** 2);
+      const d1 = Math.sqrt((c._r - cr[1]) ** 2 + (c._g! - cg[1]) ** 2 + (c._b! - cb[1]) ** 2);
+      if (Math.min(d0, d1) > maxD) candles.splice(i, 1);
+    }
+  }
   return clamp(0.35 + (sep / 120) * 0.6, 0.1, 0.95);
 }
 

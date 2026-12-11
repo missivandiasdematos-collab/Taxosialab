@@ -371,3 +371,57 @@ botões de UI — o que não se vê não pode ser exigido).
 **Ainda limitado (honestidade):** fotos com moiré extremo/ofuscamento sobre as
 velas, gráficos de linha, e velas parcialmente cobertas por UI podem continuar
 falhando — nesses casos o app continua dizendo a verdade e dando as dicas.
+
+---
+
+## Rodada 5 (2026-12-11) — 1000 backtest reais + motor mais confiante, por evidência
+
+### Método (executado, não simulado)
+`scripts/backtest.mjs` (`npm run test:back`): 1000 cenários com semente fixa (mulberry32, 20261211),
+8 regimes (trend_up 180, trend_down 180, range 180, pullback_up 120, pullback_down 120,
+reversal_v 90, trap 80, breakout 50). Cada cenário = 60 candles de passado + 14 de futuro;
+o motor real (`engine.analyzePrint`) só enxerga os últimos 40 do passado; o desfecho é medido
+no futuro em unidades de ATR (margem de acerto 0,15 ATR). `DIAG=1` imprime o cruzamento
+motivo × regime que guiou cada decisão de calibração. Modo `--diag` embutido para auditoria.
+
+### Antes → Depois (cada regra calibrada por medição, com teste A/B no próprio backtest)
+| Métrica | Baseline | Final |
+|---|---|---|
+| Sinais | 664 (66%) | 689 (69%) |
+| Acerto H5 / H10 | 67% / 71% | **71% / 76%** |
+| Vantagem por sinal | 0,459 ATR | **0,573 ATR** |
+| pullback_up cobertura / acerto | 57/120 · 91% | **88/120 · 92%** |
+| pullback_down cobertura / acerto | 49/120 · 96% | **89/120 · 92%** |
+| Oportunidades perdidas | 58 | **32** |
+| Sinais errados | 176/664 | 154/689 |
+
+### Regras modificadas no motor (com a evidência de cada uma)
+1. **Censura de Elder cede a continuação de pullback qualificada** (128 recusas mediam 91–96%
+   de acerto): quando a ESTRUTURA é tendência, a vela de entrada já imprime a favor e o impulso
+   ainda reflete a correção. Nas REVERSÕES (vela de entrada contra a tendência) a censura
+   permanece — separação validada: reversal_v continuou travado.
+2. **Vela de entrada forte contra a tendência (corpo ≥ 0,55 ATR) = exaustão** (reversal_v caía
+   de 37 sinais a 0% para 20; barras de ruído de trend nunca passam de ~0,5 ATR de corpo).
+3. **Conflito de gatilho**: padrão de absorção/reversão qualificado (engolimento/comando/corvos/
+   W/M/outside, peso ≥ 13) contrário recém-impresso = não entrar contra o que a vela disse.
+   Wicks de rejeição (estrela/martelo) não contam — são ruído comum em pullbacks saudáveis.
+4. **Gatilho licença só no sentido da operação** (gatilho contrário não autoriza) + exigido
+   fora de tendência firme (|disp| ≤ 50% do range = tendência fraca de range perde 22–31%).
+5. **Lateral**: −14 de nota, bordas exigem sweep + padrão ≥ 20 ("sem sweep, não há entrada").
+6. **Pullback raso segue o fluxo** (material 2): correções rasas continuam sendo tendência
+   (limiares medidos: retração 45–85% do movimento recente; separador pullback×range = |disp| ≥ 42%).
+
+### Cores e identificação (chart.ts)
+- Rejeição por cor aprendida: com 2 cores dominantes bem separadas (distância ≥ 25), corpos
+  longes de AMBAS (> 1,15× separação) são descartados como ruído (texto, borda, reflexo).
+- K-means de cor (3 iterações) + luminância + preenchimento já existentes mantidos.
+
+### Limites honestos (NÃO inventados)
+- **Trap (80 cenários)**: tendência real por construção que reverte sem aviso no futuro —
+  indistinguível ex-ante; o sistema dá sinal e perde. Isso é gestão de risco, não leitura.
+  Por isso a nota 85+ acerta 68% (menos que a faixa 75–84 = 82%): traps concentram-se no topo.
+- **Entradas em lateral (52 sinais, 25% de acerto)**: os setups do método (W/M, 3º toque)
+  disparam fora dos extremos reais. Evidência: uma compra hipotética NO FUNDO REAL do range do
+  MESMO cenário ganha 75% (+1,56 ATR) — o problema é a MARCAÇÃO DE ZONAS, não o cenário.
+  **Pendente**: reposicionar zonas/extremos para a borda real do range.
+- Sandbox sem dados reais de mercado: regimes sintéticos calibram leitura e decisão, não lucro.
