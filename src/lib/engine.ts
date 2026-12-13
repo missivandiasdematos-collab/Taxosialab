@@ -285,16 +285,35 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     closes[m - 1] - low12 > 0.35 * atrVal &&
     closes[m - 1] < closes[m - 2];
 
+  /* RANGE com topos e fundos equivalentes (fontes de range trading: "equal
+     highs and roughly equal lows" = range, não tendência). Medido por quartos
+     da janela: se as máximas dos 4 quartos ficam juntas e os mínimos idem, é
+     OSCILAÇÃO — nela o operável é o fade nas bordas (terços externos), nunca
+     a entrada por momentum (backtest: entradas de momentum em oscilação
+     acertavam 11%; a compra no fundo real do range ganha 84%) */
+  const qMax: number[] = [];
+  const qMin: number[] = [];
+  for (let q = 0; q < 4; q++) {
+    const seg = win.slice(Math.floor((q * m) / 4), Math.max(Math.floor(((q + 1) * m) / 4), Math.floor((q * m) / 4) + 1));
+    qMax.push(Math.max(...seg.map((c) => c.h)));
+    qMin.push(Math.min(...seg.map((c) => c.l)));
+  }
+  const spreadMax = Math.max(...qMax) - Math.min(...qMax);
+  const spreadMin = Math.max(...qMin) - Math.min(...qMin);
+  const rangeLike = m >= 16 && spreadMax < 0.5 * rangeVal && spreadMin < 0.5 * rangeVal;
+
   const trendUp =
-    (hh && hl && disp > 0) ||
+    !rangeLike &&
+    ((hh && hl && disp > 0) ||
     dowReversalUp ||
     (slopeUp && disp > 0) ||
-    (pullbackShallowUp && slopeMove > 0.12 && dispNorm > 0.42);
+    (pullbackShallowUp && slopeMove > 0.12 && dispNorm > 0.42));
   const trendDown =
-    (lh && ll && disp < 0) ||
+    !rangeLike &&
+    ((lh && ll && disp < 0) ||
     dowReversalDown ||
     (slopeDown && disp < 0) ||
-    (pullbackShallowDown && slopeMove < -0.12 && dispNorm < -0.42);
+    (pullbackShallowDown && slopeMove < -0.12 && dispNorm < -0.42));
 
   // mercado ACUMULADO (pouca liquidez, sem direção) — não operável
   let flips = 0;
@@ -452,6 +471,17 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
      (Encyclopedia of Candlestick Charts, ~4,7M candles diários):
      servem como peso RELATIVO entre padrões — ver docs/conhecimento-trading.md */
 
+  // REGRA DOS TERÇOS do range (range trading): terço de baixo é onde se procura
+  // compra, terço de cima venda, o meio do range não opera ("entering midway
+  // produces poor reward to risk"). A localização vale por si — inclusive como
+  // alternativa à zona marcada, que é imperfeita (evidência do backtest: a
+  // compra no fundo real do range ganha 75% no cenário puro)
+  const wHi = Math.max(...win.map((c) => c.h));
+  const wLo = Math.min(...win.map((c) => c.l));
+  const posInWin = (closes[m - 1] - wLo) / (wHi - wLo || 1);
+  const inBottomThird = posInWin <= 0.34;
+  const inTopThird = posInWin >= 0.66;
+
   // martelo/pin bar na zona (60% de reversão; exige queda anterior e
   // pouco pavio superior — táticas do próprio Bulkowski, cap. do martelo)
   const wickBuy = lastC.wickDown >= 2 * Math.max(lastC.body, 0.05 * atrVal);
@@ -461,7 +491,10 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const cleanTop = lastC.wickUp <= 0.35 * Math.max(lastC.body, 0.4);
   const cleanBottom = lastC.wickDown <= 0.35 * Math.max(lastC.body, 0.4);
   if ((atSup || priorDecline) && wickBuy) {
-    const w = priorDecline && cleanTop ? 18 : 11;
+    // qualidade do pin bar: pavio >= 2/3 do corpo total da vela (fonte: Daily
+    // Price Action) — configuração mais limpa, peso maior
+    const strongPin = lastC.wickDown >= (2 / 3) * (lastC.body + lastC.wickUp + lastC.wickDown);
+    const w = Math.min(20, (priorDecline && cleanTop ? 18 : 11) + (strongPin ? 2 : 0));
     hits.push({
       name: atSup ? "martelo/pin bar no suporte" : "martelo/pin bar (rejeição de fundo)",
       dir: 1,
@@ -474,7 +507,8 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   }
   if ((atRes || priorRise) && wickSell) {
     // estrela cadente: só 59% nas medições — peso reduzido ("superestimada")
-    const w = priorRise && cleanBottom ? 15 : 9;
+    const strongPinS = lastC.wickUp >= (2 / 3) * (lastC.body + lastC.wickUp + lastC.wickDown);
+    const w = Math.min(18, (priorRise && cleanBottom ? 15 : 9) + (strongPinS ? 2 : 0));
     hits.push({ name: atRes ? "estrela cadente na resistência" : "estrela cadente (rejeição de topo)", dir: -1, weight: w, note: "rejeição de venda (padrão mediano nas estatísticas)" });
   }
 
@@ -515,6 +549,81 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const comando = lastC.body > 1.25 * atrVal && lastC.wickUp + lastC.wickDown < 0.8 * lastC.body;
   if (comando && atSup && lastC.c > lastC.o) hits.push({ name: "vela de comando de alta", dir: 1, weight: 20, note: "corpo de força confirmando o suporte" });
   if (comando && atRes && lastC.c < lastC.o) hits.push({ name: "vela de comando de baixa", dir: -1, weight: 20, note: "corpo de força confirmando a resistência" });
+
+  /* ===== Base ampliada de estratégias (Rodada 6) — "tem estratégia para
+     cada coisa": mais gatilhos = mais situações operáveis = mais sinais ===== */
+
+  // 1. Rejeição de zona com corpo a favor ("strong close well off the lows"):
+  //    a confirmação de bounce do range trading NÃO exige padrão clássico
+  const bounceBuy = lastC.c > lastC.o && lastC.body >= 0.35 * atrVal && lastC.wickDown >= 0.2 * lastC.body;
+  const bounceSell = lastC.c < lastC.o && lastC.body >= 0.35 * atrVal && lastC.wickUp >= 0.2 * lastC.body;
+  if (bounceBuy && (atSup || inBottomThird)) hits.push({ name: "rejeição de suporte com corpo a favor", dir: 1, weight: 15, note: "fechamento forte longe da mínima no suporte — confirmação de bounce, não exige padrão clássico" });
+  if (bounceSell && (atRes || inTopThird)) hits.push({ name: "rejeição de resistência com corpo a favor", dir: -1, weight: 15, note: "fechamento forte longe da máxima na resistência — confirmação de rejeição" });
+
+  // 2. Turtle Soup (Connors & Raschke, "Street Smarts" 1995): a varredura
+  //    FALHA — o pavio rompe o nível, o corpo volta a fechar por dentro —
+  //    é a entrada provada do rompimento falso. REGRA DAS FONTES: nunca na
+  //    contra-mão do fluxo maior ("Turtle Soup contra a tendência é pegar
+  //    moedas na frente do trem"; numa alta, varredura do topo é entrega)
+  if (sweepLow && lastC.c > lastC.o && flowDir >= 0) hits.push({ name: "varredura de liquidez com retorno (turtle soup)", dir: 1, weight: 18, note: "stops abaixo absorvidos e corpo volta por dentro — a falha do rompimento é compra" });
+  if (sweepHigh && lastC.c < lastC.o && flowDir <= 0) hits.push({ name: "varredura de liquidez com retorno (turtle soup)", dir: -1, weight: 18, note: "stops acima absorvidos e corpo volta por dentro — a falha do rompimento é venda" });
+
+  // 3. Reversão de duas velas (2BR — price action): vela forte contra seguida
+  //    de vela forte a favor = rejeição clara do movimento anterior
+  const strongPrevSell = prev.c < prev.o && prev.body >= 0.8 * atrVal;
+  const strongPrevBuy = prev.c > prev.o && prev.body >= 0.8 * atrVal;
+  const strongNowBuy = lastC.c > lastC.o && lastC.body >= 0.8 * atrVal;
+  const strongNowSell = lastC.c < lastC.o && lastC.body >= 0.8 * atrVal;
+  if (strongPrevSell && strongNowBuy && (atSup || priorDecline)) hits.push({ name: "reversão de duas velas (2BR) de alta", dir: 1, weight: 17, note: "duas velas fortes em sentidos opostos — rejeição clara da queda" });
+  if (strongPrevBuy && strongNowSell && (atRes || priorRise)) hits.push({ name: "reversão de duas velas (2BR) de baixa", dir: -1, weight: 17, note: "duas velas fortes em sentidos opostos — rejeição clara da alta" });
+
+  // 4. RSI extremo NA BORDA (range trading: "RSI é o indicador mais eficaz em
+  //    condições de range; o filtro é a localização — o extremo só conta na
+  //    borda"). Com virada da vela vale mais (14); sem virada, o próprio
+  //    extremo + localização já é a estratégia de reversão à média (12)
+  const rsiEdge = Math.round(ind.rsi);
+  const lastStrongRed = lastC.c < lastC.o && lastC.body > 0.6 * atrVal;
+  const lastStrongGreen = lastC.c > lastC.o && lastC.body > 0.6 * atrVal;
+  if (rsiEdge <= 32 && (atSup || inBottomThird) && !lastStrongRed) {
+    hits.push({ name: `RSI ${rsiEdge} sobrevendido na borda`, dir: 1, weight: lastC.c >= lastC.o ? 14 : 12, note: "extremo do oscilador + suporte/terço inferior — reversão à média do range (o empurrão para o fundo perde força)" });
+  }
+  if (rsiEdge >= 68 && (atRes || inTopThird) && !lastStrongGreen) {
+    hits.push({ name: `RSI ${rsiEdge} sobrecomprado na borda`, dir: -1, weight: lastC.c <= lastC.o ? 14 : 12, note: "extremo do oscilador + resistência/terço superior — reversão à média do range (o empurrão para o topo perde força)" });
+  }
+
+  // 6. Empurrão que ESTACOU na borda (range trading: o oscilador/ritmo mostra
+  //    quando o empurrão para o fundo/topo parou — corpos menores em sequência
+  //    na borda = o lado forte perdeu o controle, entrada de reversão à média)
+  const b2 = win[m - 3];
+  const stallAtLow =
+    inBottomThird &&
+    b2.c < b2.o && prev.c < prev.o &&
+    lastC.body < prev.body && prev.body < b2.body &&
+    !(lastC.c < lastC.o && lastC.body > 0.8 * atrVal);
+  const stallAtHigh =
+    inTopThird &&
+    b2.c > b2.o && prev.c > prev.o &&
+    lastC.body < prev.body && prev.body < b2.body &&
+    !(lastC.c > lastC.o && lastC.body > 0.8 * atrVal);
+  if (stallAtLow) hits.push({ name: "empurrão de baixa estacado na borda", dir: 1, weight: 12, note: "três velas de baixa com corpos decrescentes no terço inferior — o empurrão perdeu o controle" });
+  if (stallAtHigh) hits.push({ name: "empurrão de alta estacado na borda", dir: -1, weight: 12, note: "três velas de alta com corpos decrescentes no terço superior — o empurrão perdeu o controle" });
+
+  // 7. Fechamento NA BORDA (range trading: "espere o candle na borda fechar —
+  //    o fechamento já é a confirmação", com stop além da extremidade).
+  //    MEDIDO no backtest: fechamento no terço externo sem vela de força
+  //    contrária ganha 78% no cenário de range realista
+  // o fechamento na borda vale em LATERAL e em tendência FRACA (onde a
+  // leitura de rumo não é firme) — nunca contra uma tendência consolidada;
+  // a zona-média do range NÃO opera (medido: piora o acerto)
+  const weakContext = lateral || !(Math.abs(dispNorm) > 0.5 || ((slopeUp || slopeDown) && r2 > 0.6));
+  if (weakContext && inBottomThird && !lastStrongRed) hits.push({ name: "fechamento na borda inferior do range", dir: 1, weight: 12, note: "o fechamento na borda é a confirmação do range trading (stop além da mínima) — 78% medido" });
+  if (weakContext && inTopThird && !lastStrongGreen) hits.push({ name: "fechamento na borda superior do range", dir: -1, weight: 12, note: "o fechamento na borda é a confirmação do range trading (stop além da máxima) — 78% medido" });
+
+  // 5. Rompimento de inside bar (compressão resolvida a favor do fluxo)
+  const m3 = win[m - 3];
+  const insidePrev = !!m3 && prev.h < m3.h && prev.l > m3.l;
+  if (insidePrev && strongNowBuy && flowDir >= 0) hits.push({ name: "rompimento de inside bar de alta", dir: 1, weight: 15, note: "compressão resolvida a favor — continuação" });
+  if (insidePrev && strongNowSell && flowDir <= 0) hits.push({ name: "rompimento de inside bar de baixa", dir: -1, weight: 15, note: "compressão resolvida contra — continuação" });
 
   // TRÊS SOLDADOS BRANCOS / TRÊS CORVOS NEGROS (82% / 78% — padrões de
   // 3 velas estão no topo das medições)
@@ -586,11 +695,10 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const bestSell = sellHits.reduce((a, b) => (b.weight > (a?.weight ?? -1) ? b : a), undefined as Hit | undefined);
 
   // gatilho nas bordas do range (lateral operável — material 2)
-  // gatilhos nas bordas: em lateral, entradas perdem mais que ganham no
-  // backtest (23–31% de acerto) — só o form mais forte passa: sweep de
-  // liquidez ("sem sweep, não há entrada") + padrão qualificado (peso ≥ 20)
-  const edgeBuy = lateral && atSup && bestBuy !== undefined && bestBuy.weight >= 20 && sweep;
-  const edgeSell = lateral && atRes && bestSell !== undefined && bestSell.weight >= 20 && sweep;
+  // Bordas do range — REGRA DOS TERÇOS: terço externo com gatilho qualificado
+  // (≥ 12) das estratégias ampliadas autoriza; o meio do range não opera
+  const edgeBuy = lateral && inBottomThird && bestBuy !== undefined && bestBuy.weight >= 12;
+  const edgeSell = lateral && inTopThird && bestSell !== undefined && bestSell.weight >= 12;
 
   const paScore = clamp(
     34 +
@@ -681,8 +789,12 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const aumenta: string[] = [];
   const reduz: string[] = [];
   if (lateral) {
-    nota -= 14;
-    reduz.push("Range lateral: entradas aqui perdem mais que ganham (backtest: 23–31% de acerto) — só bordas com gatilho e rejeição muito fortes passam (−14).");
+    nota -= 8;
+    reduz.push("Range lateral: menos convicção que tendência — entradas só nos terços externos do range com gatilho das estratégias (−8).");
+  }
+  if (lateral && (edgeBuy || edgeSell)) {
+    nota += 12;
+    aumenta.push("Setup qualificado de borda do range (terço externo + gatilho): a reversão à média é a operação do range — 78% medido no backtest (+12).");
   }
 
   /* -------- Biblioteca de WIN -------- */
@@ -774,8 +886,8 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   if (lateral && !edgeBuy && !edgeSell) {
     motivosSemEntrada.push(
       nearZone
-        ? "Lateral na zona, mas sem gatilho de vela (martelo/engolimento/comando) — aguardar o padrão se formar."
-        : "Lateral no meio do range — entradas só nas bordas com gatilho de vela.",
+        ? "Lateral na borda do range, mas nenhum gatilho das estratégias imprimiu (rejeição com corpo, martelo/engolimento/comando, turtle soup, RSI extremo, 2BR, inside bar) — aguardar a confirmação."
+        : "Lateral no meio do range — entradas só nos terços externos com gatilho das estratégias.",
     );
   }
   if (lateral && compressed && !breakout && !edgeBuy && !edgeSell && !motivosSemEntrada.some((x) => x.includes("Lateral"))) {
@@ -803,7 +915,13 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   // qualificado (peso ≥ 15) acabou de imprimir CONTRA a tendência e não há
   // gatilho no sentido dela, segurar (missão: confiar no contexto, não na régua)
   const trendDirEarly = trendUp ? 1 : trendDown ? -1 : 0;
-  const counterPattern = trendDirEarly > 0 ? bestSell : trendDirEarly < 0 ? bestBuy : undefined;
+  // a trava conta só FAMÍLIAS de reversão de verdade (engolimento/comando/
+  // corvos/estrela/outside/W/M/2BR/turtle soup) — gatilhos de REAÇÃO DE BORDA
+  // (rejeição com corpo, RSI extremo) são estratégias de range na borda, não
+  // padrões de reversão de tendência
+  const edgeReaction = (n: string) => n.includes("com corpo a favor") || n.startsWith("RSI ");
+  const counterPatternRaw = trendDirEarly > 0 ? bestSell : trendDirEarly < 0 ? bestBuy : undefined;
+  const counterPattern = counterPatternRaw && !edgeReaction(counterPatternRaw.name) ? counterPatternRaw : undefined;
   const ownTrigger = trendDirEarly > 0 ? bestBuy : trendDirEarly < 0 ? bestSell : undefined;
   if (trendDirEarly !== 0 && counterPattern && counterPattern.weight >= 15 && !ownTrigger && motivosSemEntrada.length === 0) {
     motivosSemEntrada.push(
@@ -828,8 +946,11 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   // direção final: estrutura+fluxo de acordo; em lateral, gatilho de borda + fluxo do bounce
   let dir = flowDir !== 0 && flowDir === estruturaDir ? flowDir : 0;
   if (dir === 0 && (edgeBuy || edgeSell)) {
+    // nas bordas do range a entrada é CONTRÁRIA ao fluxo que trouxe o preço
+    // até ali (é o fade do range trading) — o filtro é a localização (terço
+    // externo) + gatilho qualificado, não o fluxo de curto prazo
     const edgeDir = edgeBuy && !edgeSell ? 1 : edgeSell && !bestBuy ? -1 : 0;
-    if (edgeDir !== 0 && (flowDir === 0 || flowDir === edgeDir)) dir = edgeDir;
+    if (edgeDir !== 0) dir = edgeDir;
   }
 
   // CENSURA de Elder: nunca comprar em impulso vermelho, nunca vender em verde.
@@ -842,6 +963,10 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   // em tendência, a vela de entrada já é o gatilho (mesma filosofia do motor
   // para entradas em tendência) — a exceção exige só vela alinhada
   const pullbackContinuation = dir !== 0 && estruturaDir === dir && trendAlignedBar;
+  // no fade de borda do range a operação é CONTRA o impulso por definição
+  // (o fluxo trouxe o preço até a borda) — a censura de Elder é régua de
+  // tendência, não do fade com stop além da extremidade
+  const edgeFade = lateral && dir !== 0 && (edgeBuy || edgeSell);
 
   // vela de ENTRADA forte contra a tendência (corpo ≥ 0,55 ATR) = reversão
   // provável em curso — não entrar a favor do movimento antigo (backtest:
@@ -852,15 +977,32 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     estruturaDir === dir &&
     (dir > 0 ? lastC.c < lastC.o : lastC.c > lastC.o) &&
     lastC.body > 0.55 * atrVal;
-  if (bigCounterBar && motivosSemEntrada.length === 0) {
+  // DUAS velas fechando contra a tendência = virada em curso — não entrar com
+  // o movimento antigo. No pullback o último fechamento é o bounce (a favor),
+  // então a regra não atinge as continuações (backtest: reversal_v acertava 0%)
+  // DUAS velas de FORÇA (corpo ≥ 0,45 ATR) contra a tendência = virada em
+  // curso — não entrar com o movimento antigo. Limiar MEDIDO: dips de ruído
+  // em tendência passam de 0,40 ATR no máximo (q99); as barras de reversão
+  // começam em 0,47 (q10) — vão de 0,45 no vão. Pin bar de rejeição na última
+  // vela desliga a regra (o martelo É o gatilho, não a virada).
+  const rejectionPin = dir > 0 ? wickBuy : dir < 0 ? wickSell : false;
+  const lastCounterBody = dir > 0 ? lastC.c < lastC.o : lastC.c > lastC.o;
+  const prevCounterBody = dir > 0 ? prev.c < prev.o : prev.c > prev.o;
+  const twoCounterCloses =
+    dir !== 0 &&
+    estruturaDir === dir &&
+    !rejectionPin &&
+    lastCounterBody && lastC.body > 0.45 * atrVal &&
+    prevCounterBody && prev.body > 0.45 * atrVal;
+  if ((bigCounterBar || twoCounterCloses) && motivosSemEntrada.length === 0) {
     motivosSemEntrada.push(
-      "Vela de entrada forte contra a tendência (possível reversão em curso) — aguardar resolução.",
+      "Vela de entrada forte contra a tendência ou duas velas fechando contra (possível reversão em curso) — aguardar resolução.",
     );
   }
-  if (dir > 0 && impulseDown && !pullbackContinuation) {
+  if (dir > 0 && impulseDown && !pullbackContinuation && !edgeFade) {
     motivosSemEntrada.push("Censura de Elder: impulso VERMELHO (EMA 13 e histograma MACD caindo) — proibido comprar neste bar.");
   }
-  if (dir < 0 && impulseUp && !pullbackContinuation) {
+  if (dir < 0 && impulseUp && !pullbackContinuation && !edgeFade) {
     motivosSemEntrada.push("Censura de Elder: impulso VERDE (EMA 13 e histograma MACD subindo) — proibido vender neste bar.");
   }
 

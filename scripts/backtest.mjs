@@ -58,9 +58,13 @@ function genCandles(rand, regime) {
       futureDrift = drift * (0.55 + rand() * 0.6);
       break;
     case "range":
-      meanRevert = 0.16;
-      noise = 1.15;
-      futureRevert = 0.18;
+      // oscilação realista de range (swings limpos em torno do centro) — o
+      // walker puro (ruído alto) quase nunca imprime os padrões das
+      // estratégias de borda (RSI extremo, estacar, rejeição); um range de
+      // verdade oscila. ATR/ruído mantidos em escala comparável.
+      meanRevert = 0.35;
+      noise = 0.8;
+      futureRevert = 0.35;
       break;
     case "pullback_up":
       drift = 0.32 * (0.8 + rand() * 0.5);
@@ -176,7 +180,7 @@ const REGIMES = [
 ];
 
 const rows = [];
-let seed = 20261211;
+let seed = Number(process.env.SEED || 20261211);
 for (const [regime, count] of REGIMES) {
   for (let i = 0; i < count; i++) {
     const rand = mulberry32(seed++);

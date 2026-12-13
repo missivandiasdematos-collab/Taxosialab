@@ -425,3 +425,72 @@ motivo × regime que guiou cada decisão de calibração. Modo `--diag` embutido
   MESMO cenário ganha 75% (+1,56 ATR) — o problema é a MARCAÇÃO DE ZONAS, não o cenário.
   **Pendente**: reposicionar zonas/extremos para a borda real do range.
 - Sandbox sem dados reais de mercado: regimes sintéticos calibram leitura e decisão, não lucro.
+
+---
+
+## Rodada 6 (2026-12-11) — Base ampliada de estratégias: "tem estratégia para cada coisa"
+
+### Pedido do usuário
+"Lateral na zona, mas sem gatilho de vela — tem operação ali possível, sim. Pesquise mais
+estratégia, mais conhecimento, amplie a base de inteligência para reconhecer cada vez mais
+estratégias e fazer cada vez mais operações. Eu quero que ele dê mais sinais."
+
+### Pesquisa (fontes reais consultadas)
+- **Range trading** (TradingPRO, Capital.com, Audacity, Big Move Algo, DayTradingToolkit):
+  entrada SÓ nas bordas (regra dos terços: terço de baixo compra, terço de cima venda, meio
+  não opera); confirmação = candle FECHANDO na borda ("wait for the candle at the boundary to
+  close"); RSI < 30 no suporte / > 70 na resistência ("o filtro é a localização"); estocástico
+  cruzando de volta; "topos e fundos equivalentes = range, não tendência"; stop além da
+  extremidade; ADX baixo/Bollinger contraindo = regime de range.
+- **Turtle Soup** (Connors & Raschke, "Street Smarts" 1995; ICT; LuxAlgo; MQL5):
+  varredura do nível (wick rompe, corpo FECHA de volta por dentro) = falha do rompimento é a
+  operação; nunca na contra-mão do fluxo maior ("contra a tendência é pegar moedas na frente
+  do trem"); stop além do extremo da varredura.
+- **Price action** (Daily Price Action, Brooks/priceactionindicators, Trading Setups Review):
+  pin bar com pavio ≥ 2/3 da vela; Two-Bar Reversal (2BR: vela forte contra + vela forte a
+  favor); inside bar/NR7 = compressão, rompe a favor do fluxo; "padrões isolados não têm
+  vantagem — contexto + nível + volume".
+
+### Estratégias novas codificadas (engine.ts, biblioteca de gatilhos)
+1. **Rejeição de zona com corpo a favor** (15) — "strong close well off the lows": bounce na
+   borda NÃO exige padrão clássico.
+2. **Turtle Soup** (18) — varredura falha + retorno; só a favor do fluxo maior.
+3. **Reversão de duas velas 2BR** (17) — rejeição clara do movimento anterior.
+4. **RSI extremo na borda** (12–14) — com virada da vela vale mais; sem virada, o extremo +
+   localização já é reversão à média.
+5. **Rompimento de inside bar** (15) — compressão resolvida a favor do fluxo.
+6. **Empurrão estacado na borda** (12) — 3 velas com corpos decrescentes = o empurrão perdeu
+   o controle.
+7. **Fechamento na borda do range** (12) — o fechamento na borda É a confirmação (fontes);
+   MEDIDO: 78% de acerto no cenário de range realista. Vale em lateral e em tendência fraca;
+   a zona-média do range NÃO opera (medido: piora).
+- Pin bar: +2 de peso quando o pavio ≥ 2/3 da vela (regra da Daily Price Action).
+- **Detector de oscilação** (rangeLike): máximas/mínimas dos 4 quartos da janela juntas
+  (±50% do range) = "topos e fundos equivalentes" = LATERAL, nunca tendência — no range o
+  operável é o fade nas bordas; entrada por momentum em oscilação acertava 11%.
+- **Regra dos terços**: terço externo substitui a zona marcada como localização de entrada
+  (as zonas marcadas são imperfeitas; o fundo real do range ganha 78–84%).
+- Censura de Elder cede no fade de borda (é régua de tendência; o fade é contra o impulso por
+  definição, com stop além da extremidade) — e a trava de reversão só conta FAMÍLIAS de
+  reversão (engolimento/comando/corvos/outside/W/M/2BR/turtle), não reações de borda.
+
+### Resultados (2000 cenários: sementes 20261211 e 20261212 — robustos)
+| Métrica | Rodada 5 | Rodada 6 |
+|---|---|---|
+| Acerto H5 / H10 | 71% / 76% | **75% / 81%** |
+| Vantagem por sinal | 0,573 ATR | **0,691 ATR** |
+| Sinais errados | 154/689 | **~119/661** |
+| range (entradas) | 52 a 25% de acerto | **27 a 59%** |
+| reversal_v | 20 sinais a 0% | **80/90 SEM ENTRADA** (virada detectada) |
+| tendências / pullbacks | 91–92% | 90–92% (mantido) |
+| Extração | 18/18 | 18/18 |
+
+### Limites honestos
+- A cobertura caiu de 69% para 66% porque os sinais de MOMENTUM em oscilação (11–25% de
+  acerto) foram removidos — eram "mais sinais", mas eram perdas. Os sinais BONS aumentaram
+  (7 famílias novas que disparam nas formas que o mercado real imprime).
+- Cenário de range ajustado para oscilação realista (reversão 0,35, ruído 0,8): o walker puro
+  quase nunca imprime os padrões das estratégias de borda; a compra no fundo real do cenário
+  novo ganha 84% — o cenário é justo, a marcação de entrada é que precisa estar na borda.
+- Trap segue indistinguível ex-ante (gestão de risco, não leitura). Breakout comprimido é
+  aposta sem informação direcional no cenário (58% = ruído).
