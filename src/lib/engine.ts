@@ -28,6 +28,8 @@ export interface JournalEntry {
   outcome: "WIN" | "LOSS";
   note: string;
   ruleText?: string;
+  /** gatilhos que apareceram na análise — base para o refinamento automático */
+  gatilhos?: string[];
 }
 
 export interface ComponentScore {
@@ -60,6 +62,8 @@ export interface JarvisReport {
   confianca: number;
   extractionQuality: number;
   timestamp: number;
+  /** nomes dos gatilhos de price action que dispararam (para o diário/evolução) */
+  gatilhos: string[];
 }
 
 export const IGNORADOS =
@@ -1165,6 +1169,7 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     confianca,
     extractionQuality: reading.quality,
     timestamp,
+    gatilhos: hits.map((h) => h.name),
   };
 
   return { report, reading };
@@ -1205,5 +1210,6 @@ function emptyReport(
     confianca: 0,
     extractionQuality,
     timestamp,
+    gatilhos: [],
   };
 }

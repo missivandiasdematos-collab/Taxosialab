@@ -12,6 +12,10 @@ export interface PipSnapshot {
   sinal: Sinal | null;
   nota: number | null;
   motivo: string | null;
+  /** resultado já marcado no diário (WIN/LOSS) — null = ainda não marcado */
+  markedOutcome: "WIN" | "LOSS" | null;
+  /** dá para marcar o resultado desta análise (sinal COMPRA/VENDA pronto) */
+  markable: boolean;
 }
 
 interface PipPanelProps {
@@ -22,6 +26,8 @@ interface PipPanelProps {
   onSpeak: () => void;
   /** 2 em 1: captura um quadro novo e já analisa — sem confirmação. */
   onCaptureAnalyze: () => void;
+  /** marca o resultado da operação no diário (WIN/LOSS) — alimenta o aprendizado */
+  onMark: (outcome: "WIN" | "LOSS") => void;
   onClose: () => void;
 }
 
@@ -32,7 +38,7 @@ function sinalBadge(sinal: Sinal | string | null | undefined) {
   return <span className={cls}>{s}</span>;
 }
 
-export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, onCaptureAnalyze, onClose }: PipPanelProps) {
+export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, onCaptureAnalyze, onMark, onClose }: PipPanelProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -79,6 +85,33 @@ export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, on
         </div>
         {snapshot.motivo && <p className="pip-motivo">{snapshot.motivo}</p>}
       </div>
+
+      {/* marcação WIN/LOSS — tudo pela janelinha, sobre a corretora */}
+      {snapshot.markable && (
+        <div className="pip-mark">
+          <button
+            className={`btn pip-mark-btn pip-mark-win${snapshot.markedOutcome === "WIN" ? " marked" : ""}`}
+            onClick={() => onMark("WIN")}
+            disabled={analyzing}
+            aria-label="Marcar operação como WIN"
+          >
+            ✓ WIN
+          </button>
+          <button
+            className={`btn pip-mark-btn pip-mark-loss${snapshot.markedOutcome === "LOSS" ? " marked" : ""}`}
+            onClick={() => onMark("LOSS")}
+            disabled={analyzing}
+            aria-label="Marcar operação como LOSS"
+          >
+            ✗ LOSS
+          </button>
+          <span className="pip-mark-hint">
+            {snapshot.markedOutcome
+              ? `${snapshot.markedOutcome} registrado · aprendizado atualizado`
+              : "deu WIN ou LOSS? marque aqui"}
+          </span>
+        </div>
+      )}
 
       <div className="pip-rows">
         <div className="pip-row">

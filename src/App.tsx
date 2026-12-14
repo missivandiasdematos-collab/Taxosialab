@@ -11,6 +11,7 @@ import { ToastHost, type Toast } from "./components/ToastHost";
 import { PipPanel, type PipSnapshot } from "./components/PipPanel";
 import { getDocumentPip, openPipWindow, openVideoPip, supportsVideoPip } from "./lib/pip";
 import { analyzePrint, type JournalEntry, type LearningRule, type Sinal } from "./lib/engine";
+import { mergeAutoRules } from "./lib/learning";
 import { formatClock } from "./lib/time";
 import { speak } from "./lib/speech";
 import {
@@ -279,6 +280,41 @@ export function App() {
     pipRef.current?.win.close();
   }, []);
 
+  /* marcação WIN/LOSS (botões do modo PIP) — grava no diário de evolução e
+     recalcula as regras automáticas: "a cada WIN, a cada LOSS, o site melhora" */
+  const markOutcome = useCallback(
+    (outcome: "WIN" | "LOSS") => {
+      const rec = result;
+      if (!rec?.report) return;
+      const id = `j-${rec.id}`;
+      const entry: JournalEntry = {
+        id,
+        timestamp: Date.now(),
+        assetName: rec.assetName,
+        sinal: rec.report.sinal,
+        nota: rec.report.nota,
+        outcome,
+        note: "Marcado no modo PIP",
+        gatilhos: rec.report.gatilhos ?? [],
+      };
+      const nextJournal = [entry, ...journal.filter((e) => e.id !== id)].slice(0, 60);
+      setJournal(nextJournal);
+      setRules((prev) => mergeAutoRules(prev, nextJournal));
+      setFeedbackDone((prev) => ({ ...prev, [rec.id]: true }));
+      pushToast(
+        `${outcome} registrado no diário — regras de evolução recalculadas com seu histórico.`,
+        "success",
+      );
+    },
+    [result, journal, pushToast],
+  );
+
+  // histórico já marcado (rodadas anteriores) também refina as regras
+  useEffect(() => {
+    setRules((prev) => mergeAutoRules(prev, journal));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const renderPipContent = useCallback(() => {
     const state = pipRef.current;
     if (!state) return;
@@ -302,6 +338,9 @@ export function App() {
       sinal: report?.sinal ?? null,
       nota: report?.nota ?? null,
       motivo: report ? report.vereditoFinal : null,
+      markedOutcome: result ? journal.find((e) => e.id === `j-${result.id}`)?.outcome ?? null : null,
+      markable:
+        !!result?.report && (result.report.sinal === "COMPRA" || result.report.sinal === "VENDA"),
     };
     state.root.render(
       <PipPanel
@@ -319,10 +358,11 @@ export function App() {
             speak("Ainda não há análise para anunciar.", false);
           }
         }}
+        onMark={markOutcome}
         onClose={closePip}
       />,
     );
-  }, [activeAsset, stage, result, imageData, captureFrame, closePip, speechMuted]);
+  }, [activeAsset, stage, result, imageData, captureFrame, closePip, speechMuted, markOutcome, journal]);
 
   const openPip = useCallback(async () => {
     if (pipRef.current) {
@@ -490,9 +530,11 @@ export function App() {
         outcome: f.outcome,
         note: f.note,
         ruleText: rule?.text,
+        gatilhos: result.report?.gatilhos ?? [],
       };
-      setJournal((prev) => [entry, ...prev].slice(0, 60));
-      if (rule) setRules((prev) => [rule, ...prev].slice(0, 30));
+      const nextJournal = [entry, ...journal].slice(0, 60);
+      setJournal(nextJournal);
+      setRules((prev) => mergeAutoRules(rule ? [rule, ...prev] : prev, nextJournal));
       setFeedbackDone((prev) => ({ ...prev, [result.id]: true }));
       pushToast(
         rule
@@ -501,7 +543,7 @@ export function App() {
         "success",
       );
     },
-    [result, pushToast],
+    [result, journal, pushToast],
   );
 
   const resetStage = useCallback(() => {
