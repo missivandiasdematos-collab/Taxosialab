@@ -494,3 +494,66 @@ estratégias e fazer cada vez mais operações. Eu quero que ele dê mais sinais
   novo ganha 84% — o cenário é justo, a marcação de entrada é que precisa estar na borda.
 - Trap segue indistinguível ex-ante (gestão de risco, não leitura). Breakout comprimido é
   aposta sem informação direcional no cenário (58% = ruído).
+
+## Rodada 7 (2026-12-11) — identificador de gráfico: prints reais e zoom mínimo
+
+**Pedido:** "SEM ENTRADA — Não foi possível ler os candles do gráfico. Melhore o identificador de gráfico."
+O usuário mandou um print real que o leitor recusou por completo.
+
+### Diagnóstico (com harness de pintor + debug de pipeline — nada de invenção)
+
+Reproduzimos a recusa total em imagem sintética: **100 velas finíssimas → 0 velas
+encontradas** ("nenhum contorno"). Cadeia de falhas medida estágio a estágio:
+
+1. **Empilamento**: o construtor de grupos só quebra em vão vazio > 24px — com
+   velas de ~5px e vãos de 0–2px, o gráfico inteiro virava UM grupo de ~560px.
+2. **Corte cego**: o cortador de clusters só separava em colunas com tinta ≤1 e
+   vizinhos ≤2 — o vão de 2px entre corpos vizinhos nunca cortava (vizinhos têm
+   tinta alta) e o grupo gigante era descartado inteiro por largura.
+3. **Fase de grade agressiva**: `pruneNoise` com tolerância 0,3×passo derrubava
+   velas com jitter de ±2px no x medido (corpo desenhado com 5 colunas).
+4. **Seleção de passe errada**: dos 3 passes de tinta, o cromático estrito lia
+   ~metade das velas e ainda vencia a seleção de qualidade (contagem saturava
+   em 40 e regularidade pesava mais que completude).
+
+### Correções (src/lib/chart.ts)
+
+1. **Cortador de emendas** aplicado a todos os grupos: (a) vão vazio ≥2 colunas
+   com massa de tinta nos dois lados = emenda (interiores de vela vazada com
+   flancos de 1px isolados são preservados); (b) regra antiga de coluna fraca;
+   (c) **picos do perfil de run vertical** (colRunBottom−colRunTop): a coluna do
+   pavio é pico ante os ombros do corpo — corta no vale entre DOIS picos reais
+   (pico exige corpo dos dois lados e run ≥8px: glifos de texto não viram pico;
+   o vale pode ser coluna vazia — o vão de 1px é o caso mais comum).
+2. `pruneNoise`: tolerância de fase 0,5×passo e guarda de 70% (se o filtro de
+   fase quer remover >30%, ele está errado).
+3. `scoreQuality`: **completude por cadência** (p10 do gap ≈ espaçamento real;
+   subconjuntos faltando metade ficam com completude baixa) no lugar da
+   contagem saturada.
+4. **Dedup por x** após as ilhas verticais (pedaços da mesma vela não viram
+   velas extras) + `spanNeed` mínimo 2 (corpos de 2px) + linha vertical de UI
+   só quando cobre >75% da altura (velas gigantes finas sobrevivem).
+
+### Harness ampliado (scripts/extract.test.mjs) — pintor realista
+
+Novos controles do pintor: **crosshair com tags, tooltip flutuante, marca
+d'água, gradiente de fundo, corpos com contorno** (com verdade do pintor
+excluindo velas cobertas por tooltip/crosshair). +8 cenários reais, incluindo
+"100 velas finíssimas" e "print realista completo (tudo junto)".
+
+### Resultado (execução real: npm run test:extract)
+
+**26/26 verificações verdes** (as 18 anteriores + 8 novas). Destaques:
+
+| cenário | antes | depois |
+|---|---|---|
+| 100 velas finíssimas (zoom mínimo) | **0/100 — recusa total** | **100/100 · direção 100% · rho 0,93** |
+| MT5 real: grade + eixo + crosshair + tooltip | — | 29/36 · 100% · rho 0,87 |
+| print realista completo (tudo junto) | — | 26/32 · 100% · rho 0,93 |
+| velas com contorno · gradiente · marca d'água | — | 30/30 · 28/28 · 26/26 |
+| 8 velas gigantes (zoom máximo) | — | 8/8 · rho 1,00 |
+| escuro IQ-like (controle antigo) | 30/30 | 30/30 · q 97 |
+| motor ponta a ponta (7 verificações) | 7/7 | 7/7 (intacto) |
+
+Varredura densa medida (pintor, tema escuro): n=30→30, 40→40, 50→50, 60→60,
+70→70, 80→80, 90→90, 100→100 velas. Números 100% reais, executados.

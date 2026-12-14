@@ -544,15 +544,76 @@ function candlesFromInk(
   const maxW = Math.max(24, Math.round(W * 0.1));
   const clusters: Array<[number, number]> = [];
   for (const [x0, x1] of groups) {
-    if (x1 - x0 + 1 <= maxW) {
-      clusters.push([x0, x1]);
-      continue;
-    }
+    /* Corta nas EMENDAS entre velas, aplicado a todos os grupos:
+       (1) vão vazio de ≥2 colunas com massa de tinta dos dois lados (corpos
+           reais). Vão com flancos isolados (1px) = interior de vela vazada
+           com pavio apagado — não corta.
+       (2) coluna fraca (regra antiga): tinta ≤1 com vizinhos ≤2.
+       (3) picos do perfil de run vertical (colRunBottom−colRunTop): a coluna
+           do pavio é pico (run h..l) ante os corpos (run do corpo). Corta no
+           vale entre DOIS picos — uma vela isolada tem um pico só, nunca é
+           cortada; velas encostadas sem vão vazio (o bug das 100 velas) se
+           separam aqui. Sem isso, velas finíssimas fundiam num cluster
+           gigante descartado por largura e a leitura saía "nenhum contorno". */
+    const flankHasMass = (x: number, dir: -1 | 1): boolean => {
+      for (let k = 1; k <= 2; k++) {
+        const xx = x + dir * k;
+        if (xx >= x0 && xx <= x1 && colInk[xx] > 0) return true;
+      }
+      return false;
+    };
     const cuts: number[] = [x0 - 1];
-    for (let x = x0 + 2; x < x1 - 1; x++) {
-      if (colInk[x] <= 1 && colInk[x - 1] <= 2 && colInk[x + 1] <= 2) cuts.push(x);
+    let runStart = -1;
+    for (let x = x0; x <= x1 + 1; x++) {
+      const empty = x <= x1 && colInk[x] === 0;
+      if (empty) {
+        if (runStart < 0) runStart = x;
+        continue;
+      }
+      if (runStart >= 0) {
+        const runLen = x - runStart;
+        const mid = Math.floor((runStart + x - 1) / 2);
+        const bothSidesMass = flankHasMass(runStart - 1, -1) && flankHasMass(x, 1);
+        if (runLen >= 2 && bothSidesMass) cuts.push(mid);
+        else if (runLen >= 1 && colInk[runStart - 1] <= 2 && colInk[x] <= 2) cuts.push(mid);
+        runStart = -1;
+      }
+    }
+    // picos de run vertical = centros de vela (pavio estende o run além do corpo)
+    const runH: number[] = [];
+    for (let x = x0; x <= x1; x++) runH.push(Math.max(0, colRunBottom[x] - colRunTop[x] + 1));
+    const peaks: number[] = [];
+    for (let i = 1; i < runH.length - 1; i++) {
+      const v = runH[i];
+      const l = runH[i - 1];
+      const r = runH[i + 1];
+      // máximo local estrito com margem mínima: o pavio estende o run além dos
+      // ombros do corpo mesmo quando é curto (corpo alto + pavio de 1,2×).
+      // run ≥8px: glifos de texto da interface (4-6px) não viram picos e não
+      // fatiam blocos de texto em falsas velas.
+      if (v > l && v > r && v >= Math.min(l, r) + 2 && v >= 8) {
+        if (flankHasMass(x0 + i, -1) && flankHasMass(x0 + i, 1)) peaks.push(x0 + i);
+      }
+    }
+    for (let p = 0; p < peaks.length - 1; p++) {
+      let bestX = -1;
+      let bestV = Infinity;
+      for (let x = peaks[p] + 1; x < peaks[p + 1]; x++) {
+        const v = runH[x - x0];
+        if (v < bestV) {
+          bestV = v;
+          bestX = x;
+        }
+      }
+      const minPeak = Math.min(runH[peaks[p] - x0], runH[peaks[p + 1] - x0]);
+      // vale entre DOIS picos reais (cada pico tem corpo dos dois lados) é
+      // emenda de vela — inclusive quando o vale é uma coluna vazia (vão de
+      // 1px). Interiores de vela vazada não chegam aqui: suas bordas isoladas
+      // não viram pico (sem massa dos dois lados).
+      if (bestX >= 0 && bestV <= 0.9 * minPeak) cuts.push(bestX);
     }
     cuts.push(x1 + 1);
+    cuts.sort((a, b) => a - b);
     for (let i = 0; i < cuts.length - 1; i++) {
       const a = cuts[i] + 1;
       const b = cuts[i + 1] - 1;
@@ -561,7 +622,6 @@ function candlesFromInk(
   }
 
   const candles: Candle[] = [];
-
   for (const [x0, x1] of clusters) {
     const width = x1 - x0 + 1;
     if (width > maxW * 1.6) continue;
@@ -592,7 +652,7 @@ function candlesFromInk(
     if (maxY < 0) continue;
     const height = maxY - minY + 1;
     if (width > W * 0.045 && height > H * 0.5) continue;
-    if (width <= 5 && height > H * 0.55) continue; // borda/linha vertical da interface
+    if (width <= 3 && height > H * 0.75) continue; // borda/linha vertical da interface (quase cheia)
 
     /* Ilhas verticais: o cluster pode conter a vela E a barra de volume (ou
        traço de subpainel) abaixo dela, separados por um vão — cada ilha vira
@@ -623,7 +683,7 @@ function candlesFromInk(
     for (const [yTopI, yBotI] of islands) {
     // corpo = maior sequência de linhas com span ≥ metade da largura do cluster
     // (funciona em vela sólida E vazada — o span atravessa o interior vazio)
-    const spanNeed = Math.max(3, Math.round(width * 0.5));
+    const spanNeed = Math.max(2, Math.round(width * 0.5));
     let bodyTop = -1;
     let bodyBottom = -1;
     let bestRun = 0;
@@ -725,6 +785,12 @@ function candlesFromInk(
 
   // remove ruído fora da cadência (pílulas/badges da interface)
   candles.sort((a, b) => a.x - b.x);
+  // dedup por x: ilhas verticais partem a mesma vela em pedaços no mesmo x —
+  // fica o mais alto (range completo); os pedaços virariam velas extras
+  candles.sort((a, b) => a.x - b.x || b.h - b.l - (a.h - a.l));
+  for (let i = candles.length - 1; i > 0; i--) {
+    if (Math.abs(candles[i].x - candles[i - 1].x) <= 1) candles.splice(i, 1);
+  }
   const spaced = pruneNoise(candles);
 
   const dirConf = assignDirections(spaced);
@@ -790,13 +856,17 @@ function pruneNoise(candles: Candle[]): Candle[] {
       bestPhase = phase;
     }
   }
-  const tol = step * 0.3;
+  // tolerância 0.5×passo: o x medido de velas finíssimas tem jitter de ±2px
+  // (corpo desenhado com 5 colunas); a fase de grade serve para soltar lixo
+  // entre as velas, não para derrubar velas reais fora de fase — e se o
+  // filtro quer remover mais de 30%, ele é que está errado.
+  const tol = step * 0.5;
   const keep = candles.filter((c) => {
     const rel = ((c.x - bestPhase) % step + step) % step;
     const off = Math.min(rel, step - rel);
     return off <= tol;
   });
-  return keep.length >= Math.max(6, Math.floor(candles.length * 0.4)) ? keep : candles;
+  return keep.length >= Math.max(6, Math.floor(candles.length * 0.7)) ? keep : candles;
 }
 
 function assignDirections(candles: Candle[]): number {
@@ -900,16 +970,23 @@ function scoreQuality(candles: Candle[], dirConf: number): number {
   if (candles.length === 0) return 0;
   const gaps: number[] = [];
   for (let i = 1; i < candles.length; i++) gaps.push(candles[i].x - candles[i - 1].x);
-  const medGap = gaps.length ? gaps.slice().sort((a, b) => a - b)[Math.floor(gaps.length / 2)] : 10;
+  const sortedG = gaps.slice().sort((a, b) => a - b);
+  const medGap = sortedG.length ? sortedG[sortedG.length >> 1] : 10;
+  // p10 do gap ≈ espaçamento real entre velas vizinhas (subconjuntos com velas
+  // faltando têm o dobro do p10; lixo tem p10 minúsculo)
+  const gapP10 = sortedG.length ? sortedG[Math.floor(sortedG.length * 0.1)] : medGap;
   const dev = gaps.length
     ? gaps.reduce((acc, g) => acc + Math.abs(g - medGap), 0) / gaps.length / Math.max(medGap, 1)
     : 1;
   const heights = candles.map((c) => Math.abs(c.h - c.l)).sort((a, b) => a - b);
   const medH = heights[heights.length >> 1] || 0;
-  const countScore = Math.min(candles.length, 40) / 40;
+  const firstX = candles[0].x;
+  const lastX = candles[candles.length - 1].x;
+  const expected = Math.max(candles.length, (lastX - firstX) / Math.max(gapP10, 2) + 1);
+  const complete = clamp(candles.length / expected, 0, 1);
   const regScore = clamp(1 - Math.min(1, dev), 0, 1);
   const sizeScore = clamp(medH / 40, 0, 1); // texto/borão tem poucos px de altura
-  return clamp(22 + countScore * 28 + regScore * 18 + dirConf * 12 + sizeScore * 18, 5, 97);
+  return clamp(22 + complete * 36 + regScore * 10 + dirConf * 12 + sizeScore * 18, 5, 97);
 }
 
 /* ------------------------------------------------------------

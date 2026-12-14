@@ -25,6 +25,11 @@ function makeChart({
   photo = false, // simula foto de tela (Modo Vision): gradiente, vinheta, grão, scanlines
   maLine = false, // média móvel brilhante cruzando TODAS as colunas do painel
   indicatorPanel = false, // subpainel com volume + linhas de indicador (MACD/RSI)
+  crosshair = false, // mira horizontal+vertical com tags de preço/tempo (print real)
+  tooltip = false, // caixa flutuante de dados cobrindo parte do gráfico
+  watermark = false, // marca d'água grande atrás das velas
+  bordered = false, // corpos de vela com contorno mais escuro (brokers reais)
+  gradient = false, // fundo com varredura de luminância (TradingView)
 }) {
   const data = new Uint8ClampedArray(W * H * 4);
   const bg = theme === "dark" ? [19, 23, 34] : [255, 255, 255];
@@ -51,11 +56,29 @@ function makeChart({
 
   // fundo
   rect(0, 0, W - 1, H - 1, bg);
+  if (gradient) {
+    for (let y = 0; y < H; y++) {
+      const k = 1 + (y / H - 0.5) * 0.14;
+      rect(0, y, W - 1, y, [Math.round(bg[0] * k), Math.round(bg[1] * k), Math.round(bg[2] * k)]);
+    }
+  }
+
+  // geometria de overlays que encobrem velas (entram na verdade do pintor)
+  const tipBox = tooltip ? { x0: Math.round(W * 0.30), y0: 36, x1: Math.round(W * 0.30) + 170, y1: 36 + 78 } : null;
+  const crossX = crosshair ? Math.round(W * 0.62) : -9999;
+  const crossY = crosshair ? Math.round(H * 0.42) : -9999;
 
   // grade
   if (grid) {
     for (let y = 40; y < H; y += 44) lineH(y, 0, W - 1, gridCol);
     for (let x = 60; x < W; x += 52) lineV(x, 0, H - 1, gridCol);
+  }
+
+  if (watermark) {
+    const wm = theme === "dark" ? [30, 36, 52] : [238, 240, 245];
+    for (const [bx, by, bw, bh] of [[W * 0.18, H * 0.30, 190, 44], [W * 0.42, H * 0.52, 150, 36], [W * 0.62, H * 0.20, 120, 30]]) {
+      for (let y = Math.round(by); y < Math.round(by + bh); y += 10) rect(Math.round(bx), y, Math.round(bx + bw), y + 5, wm);
+    }
   }
 
   // velas (depois a UI entra por cima — como num print real)
@@ -92,7 +115,16 @@ function makeChart({
       lineV(x0, top, bot, col);
       lineV(x1, top, bot, col);
     } else {
-      rect(x - Math.round(bodyW / 2), top, x + Math.round(bodyW / 2), bot, col);
+      const bx0 = x - Math.round(bodyW / 2);
+      const bx1 = x + Math.round(bodyW / 2);
+      rect(bx0, top, bx1, bot, col);
+      if (bordered && bot > top) {
+        const dk = [(col[0] * 0.5) | 0, (col[1] * 0.5) | 0, (col[2] * 0.5) | 0];
+        lineH(top, bx0, bx1, dk);
+        lineH(bot, bx0, bx1, dk);
+        lineV(bx0, top, bot, dk);
+        lineV(bx1, top, bot, dk);
+      }
     }
     // botões de compra/venda desenhados por cima escondem velas por completo
     // (como em prints reais) — o que não se vê não pode ser "verdade"
@@ -100,7 +132,10 @@ function makeChart({
     const btnY1 = H - 40;
     const inBtnX = uiNoise && ((x >= W - 210 && x <= W - 120) || (x >= W - 110 && x <= W - 40));
     const bodyCovered = inBtnX && bot >= btnY0 && top <= btnY1; // corpo sob o botão = ilegível
-    if (!bodyCovered) truth.push({ x, bullish: isBull, c: c.c, o: c.o });
+    const tipCover =
+      tipBox !== null && x + bodyW / 2 >= tipBox.x0 && x - bodyW / 2 <= tipBox.x1 && bot >= tipBox.y0 && top <= tipBox.y1;
+    const crossCover = crosshair && Math.abs(x - crossX) <= 2;
+    if (!bodyCovered && !tipCover && !crossCover) truth.push({ x, bullish: isBull, c: c.c, o: c.o });
   });
 
   // ruído de interface (eixos, textos, botões) por cima do gráfico
@@ -120,6 +155,23 @@ function makeChart({
       const y = Math.floor(rnd() * (H - 60));
       rect(x, y, x + 2 + Math.floor(rnd() * 3), y + 1, textCol);
     }
+  }
+
+  if (crosshair) {
+    const chCol = theme === "dark" ? [128, 136, 152] : [90, 96, 110];
+    lineV(crossX, 0, H - 1, chCol);
+    lineH(crossY, 0, W - 1, chCol);
+    rect(W - 66, crossY - 9, W - 36, crossY + 9, chCol);
+    rect(crossX - 18, H - 30, crossX + 18, H - 14, chCol);
+  }
+  if (tooltip && tipBox) {
+    const tCol = theme === "dark" ? [70, 78, 96] : [160, 166, 178];
+    rect(tipBox.x0, tipBox.y0, tipBox.x1, tipBox.y1, theme === "dark" ? [26, 31, 45] : [250, 251, 253]);
+    lineH(tipBox.y0, tipBox.x0, tipBox.x1, tCol);
+    lineH(tipBox.y1, tipBox.x0, tipBox.x1, tCol);
+    lineV(tipBox.x0, tipBox.y0, tipBox.y1, tCol);
+    lineV(tipBox.x1, tipBox.y0, tipBox.y1, tCol);
+    for (let i = 0; i < 4; i++) rect(tipBox.x0 + 10, tipBox.y0 + 12 + i * 16, tipBox.x0 + 90 + (i % 2) * 40, tipBox.y0 + 15 + i * 16, tCol);
   }
 
   if (maLine) {
@@ -315,6 +367,15 @@ const scenarios = [
     { indicatorPanel: true, candles: seq(28, "lat", 37), bull: [38, 166, 154], bear: [239, 83, 80] },
     { minRatio: 0.6, maxExtra: 14, dirMin: 0.8, rhoMin: 0.6 },
   ],
+  // — prints reais: condições que faltavam (Rodada 7: "melhore o identificador") —
+  ["MT5 real: grade + eixo + crosshair + tooltip", { candles: seq(36, "up", 109), bull: [38, 166, 154], bear: [239, 83, 80], crosshair: true, tooltip: true }, { minRatio: 0.6, maxExtra: 14, dirMin: 0.8, rhoMin: 0.6 }],
+  ["100 velas finíssimas (zoom mínimo)", { candles: seq(100, "up", 113), bull: [38, 166, 154], bear: [239, 83, 80] }, { minRatio: 0.55, maxExtra: 25, dirMin: 0.8, rhoMin: 0.55 }],
+  ["velas com contorno (bordas)", { theme: "light", candles: seq(30, "lat", 127), bull: [0, 150, 60], bear: [200, 30, 40], bordered: true }, { minRatio: 0.6, maxExtra: 12, dirMin: 0.8, rhoMin: 0.6 }],
+  ["fundo gradiente (TradingView)", { candles: seq(28, "down", 131), bull: [59, 130, 246], bear: [249, 115, 22], gradient: true }, { minRatio: 0.6, maxExtra: 12, dirMin: 0.8, rhoMin: 0.6 }],
+  ["marca d'água atrás das velas", { candles: seq(26, "up", 137), bull: [0, 230, 120], bear: [255, 60, 80], watermark: true }, { minRatio: 0.6, maxExtra: 12, dirMin: 0.8, rhoMin: 0.6 }],
+  ["crosshair + tag de preço", { candles: seq(24, "lat", 139), bull: [34, 197, 94], bear: [239, 68, 68], crosshair: true }, { minRatio: 0.6, maxExtra: 10, dirMin: 0.8, rhoMin: 0.6 }],
+  ["print realista completo (tudo junto)", { candles: seq(32, "up", 149), bull: [38, 166, 154], bear: [239, 83, 80], crosshair: true, tooltip: true, watermark: true, gradient: true, bordered: true }, { minRatio: 0.55, maxExtra: 16, dirMin: 0.8, rhoMin: 0.55 }],
+  ["8 velas gigantes (zoom máximo)", { candles: seq(8, "down", 151), bull: [46, 204, 113], bear: [231, 76, 60] }, { minRatio: 0.7, maxExtra: 4, dirMin: 0.85, rhoMin: 0.6 }],
 ];
 
 const readings = {};
