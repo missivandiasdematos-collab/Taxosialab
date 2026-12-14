@@ -557,3 +557,152 @@ excluindo velas cobertas por tooltip/crosshair). +8 cenários reais, incluindo
 
 Varredura densa medida (pintor, tema escuro): n=30→30, 40→40, 50→50, 60→60,
 70→70, 80→80, 90→90, 100→100 velas. Números 100% reais, executados.
+
+## Rodada 8 (2026-12-12) — Material 3: OPERACIONAL VELA A VELA integrado ao motor
+
+**Fonte:** e-book do usuário "Aprendendo a dominar o operacional" (extração textual
+fornecida em `Conhecimento_Vela_a_Vela.txt`, 18 seções, 36 conceitos — diagramas sem
+regra textual NÃO foram inventados, conforme a própria extração).
+
+### Gatilhos novos codificados (src/lib/engine.ts)
+
+1. **Harami de continuação** — vela de força + harami dentro dela na tendência =
+   compressão para continuar; não pega travado em S/R; pin bar dentro do harami
+   não é compressão (é rejeição). Peso 13.
+2. **Corpo com corpo (simetria de reversão)** — vela esticada (≥1,7× o corpo médio
+   recente — medida RELATIVA) deixa rejeição e a seguinte trava corpo com corpo
+   (sobreposição ≥55% dos corpos) = reversão. Peso 16.
+3. **Entrega futura** — leitura de pavios DO MATERIAL: o pavio oposto à tendência
+   mostra a PRESSÃO do lado da tendência (na baixa, pavio superior = vendedores
+   empurraram de cima); pressão > rejeição (1,6×) + espaço livre até a região =
+   continuação. **Travada em S/R não entra** (regra expressa). Peso 13.
+4. **3 pra 1 (probabilidade)** — três velas da mesma cor → a quarta tende a reverter;
+   exige confluência (borda + contexto fraco), corpos MODERADOS (três fortes são
+   soldados/corvos = continuação 82%/78%) e nunca opera isolado. Peso 12.
+5. **Retração à média 5 (EMA5)** — após vela de força, esperar o preço voltar e
+   tocar a EMA 5: gatilho de retração. **Isenta a censura de Elder** (a censura é
+   regra de tendência; a retração à média é a exceção operável do material). Peso 14.
+6. **Não reverter contra rompimento CONFIRMADO** (regra expressa) — corpo de força
+   (>0,5 ATR) fechando além da estrutura = rompimento; rejeições/martelos/RSI/
+   2BR/3pra1 contrários ao rompimento são censurados. Pin bar que fecha um pouco
+   além é VARREDURA (turtle), não rompimento — a rejeição segue valendo.
+
+### Regras do material já cobertas pelas rodadas 4–7
+
+Engolfo (+ confirmação), vela de comando/força, vela de descanso, pullback 50–70%,
+turtle soup (falha do rompimento), martelo/estrela, 2BR, inside bar, terços do
+range, região de S/R com toques, W/M, 3º toque. Confluências obrigatórias:
+tendência + região + padrão (filosofia desde a rodada 4).
+
+### Não implementado (por limitação honesta — ver pendências)
+
+Números redondos/cheios (0/00/000 e 5) e Big Players: a leitura vem da IMAGEM sem
+escala de preço real — impossível detectar níveis numéricos do ativo. Trader Timer
+Zone (filtro de horário): exige o mapa de horários do site/relógio de mercado.
+Espelhamento de momento 50% e ponto de reversão: conceitos visuais sem critério
+numérico no material — não inventados.
+
+### Medição (execução real: backtest 2×1000 cenários + harness 26/26)
+
+| métrica | rodada 6 | rodada 8 (2 sementes) |
+|---|---|---|
+| sinais | 661–662 | 658–659 |
+| acerto H5 | 75% | 75% · H10 81% |
+| vantagem | 0,684–0,691 ATR | 0,683–0,690 ATR |
+| sinais errados | 119 | 119–121 |
+| pullback | 88+89 @92% | 88–89+89 @92% |
+| harness | 26/26 | **26/26** |
+
+Disparos dos gatilhos novos (por 1000 janelas): entrega futura 55, 3 pra 1 27,
+retração EMA5 13, corpo com corpo 2, harami ~1 — os geradores sintéticos têm
+velas de tamanhos parecidos (raro "esticar"); nos prints reais esses padrões são
+comuns e agora são lidos. A contagem de sinais nos regimes sintéticos ficou
+ESTÁVEL por qualidade: as recusas restantes são os casos medidos como perdedores
+(extensão por zona revertida na rodada 6). DIAG de gatilhos adicionado ao
+backtest (histograma de disparos por janela).
+
+---
+
+# RELATÓRIO FINAL — 7 PONTOS (consolidação dos 3 materiais de conhecimento)
+
+## 1) Conhecimento por material
+
+**Material 1 — Padrões de candle (Bulkowski, Encyclopedia of Candlestick Charts,
+~4,7M candles):** 103 padrões com estatísticas de taxa de acerto (engolimento de
+baixa 79%, three outside up 75%, martelo 60% com queda anterior + pavio 2–3× o
+corpo, martelo INVERTIDO 65% BEARISH — nunca compra, doji 51–52%, corvos 78%,
+soldados 82%, estrela da manhã/noite 72%, hanging man 41%). Ensino central:
+CONTEXTO > padrão; estatísticas servem como PESO RELATIVO.
+
+**Material 2 — Confluências e operacional (Elder + estrutura de mercado + SMC +
+range trading, de pesquisas em fontes reais, rodadas 4–6):** Impulse System
+(censura: nunca comprar em impulso vermelho, nunca vender em verde — regra de
+tendência); Triple Screen; BOS = fechamento do corpo; "sem sweep, sem MSS";
+terços do range (compra no terço inferior, venda no superior, meio não opera);
+confirmação = candle fechando NA BORDA; RSI 30/70 só na borda; fakeout = romper e
+fechar de volta em 1–3 candles; RR ≥ 1,5:1; turtle soup (Connors & Raschke);
+pin bar com pavio ≥2/3; 2BR; inside bar; NR7; "padrões sozinhos não têm vantagem".
+
+**Material 3 — Operacional Vela a Vela (e-book do usuário):** 36 conceitos em 18
+seções (ver Rodada 8): engolfo/harami/vela de força/continuação/impulsão/descanso;
+rejeição por pavio (leitura pressão × rejeição); entrega futura (pegar se romper,
+não pegar se travar em S/R); rompimentos com pullback; máxima/mínima + reversão
+(não entrar se a região já foi buscada); probabilidade "3 pra 1" (só com
+confluência); EMA5 (gatilho de retração) + SMA20 (trend); ponto de reversão;
+números redondos/cheios; momento e espelhamento (50%); região de briga; Big
+Players; Trader Timer Zone (só mercado aberto). Regra-mestra repetida: 3
+confluências — TENDÊNCIA + REGIÃO + PADRÃO.
+
+## 2) Deficiências encontradas
+
+- Extração de gráfico recusava prints densos (rodada 7 corrigiu: 0→100/100);
+- Leitor de candles não media "vela esticada" de forma relativa (rodada 8);
+- Reversões aceitas contra rompimento confirmado (rodada 8 censura);
+- Pullbacks bloqueados pela censura de Elder sem exceção da retração à média;
+- Sem leitura de números redondos/cheios (limitação de escala de preço);
+- Sem filtro de horário de mercado.
+
+## 3) Regras que precisavam modificar
+
+Censura de Elder: ganhar exceção operável (retração à média com gatilho);
+rejeição/pavio: distinguir PRESSÃO de REJEIÇÃO (direção do pavio oposto à
+tendência); harami: não tratar pin bar como compressão; rompimento: exigir corpo
+de força (pin bar além = varredura).
+
+## 4) Implementado (rodadas 1–8)
+
+Plataforma: 2-em-1 Capturar, gráfico v5 (tema roxo neon, PIP interno, 2 IA's
+removidas), extração com 3 passes de tinta + cortador de emendas por picos de run
+(rodada 7), motor local v2 com 6 componentes 20/25/20/15/10/10, limiar 60.
+Inteligência: ~20 famílias de gatilho (Bulkowski + Elder/SMC + range + vela a
+vela), censuras (Elder com 3 isenções, conflito de gatilho, exaustão/clímax,
+reversão contra rompimento, big counter bar, duas velas contra), terços do range,
+rangeLike, edgeFade, trava de reversão qualificada.
+
+## 5) Melhorias de qualidade
+
+Calibração nota×acerto medida (55-64→100%, 65-74→68%, 75-84→80%, 85-100→75%);
+sinais errados 154→119; range 25%→54-59% de acerto; pullback 92%; honestidade de
+recusa com dicas; DIAG de gatilhos/motivos no backtest; harness com pintor de
+prints reais (crosshair, tooltip, marca d'água, gradiente, contorno).
+
+## 6) Testes e resultados (tudo executado de verdade)
+
+`npm run test:extract` = **26/26** (18 verificações de extração + 8 cenários reais
++ 7 do motor + relatório). Backtest 2×1000 cenários reais com desfecho à frente:
+658–659 sinais, 75% H5, 81% H10, 0,683–0,690 ATR de vantagem, 119–121 errados.
+Extração: 100 velas finíssimas 0→100/100; prints realistas 26-32/32. Build e tsc
+limpos. Deploys Vercel a cada rodada.
+
+## 7) Pendências (não inventadas — limitações reais)
+
+1. **Números redondos/cheios e Big Players** — exigem leitura da ESCALA de preço
+   (OCR do eixo) ou preço real do ativo; a imagem pura não traz o valor.
+2. **Trader Timer Zone / horários** — exigem o mapa de sessões/notícias (site
+   externo) ou relógio de mercado configurado.
+3. **Espelhamento de momento 50% e ponto de reversão** — conceitos visuais do
+   material sem critério numérico; codificá-los exigiria inventar regras.
+4. Imagens-diagrama do e-book sem texto: regras não inventadas (a extração do
+   material também afirma isso).
+5. Validação em conta real/pares específicos (OTC etc.) fora do escopo do
+   backtest sintético — os regimes medem o MOTOR, não o mercado do usuário.

@@ -246,6 +246,14 @@ if (process.env.DIAG) {
   for (const r of sem.filter((x) => x.regime.startsWith("pullback") && x.motivo.startsWith("Censura")).slice(0, 4)) {
     console.log(`  [${r.regime}] nota=${r.nota} PA: ${r.pa}`);
   }
+  const hitHist = {};
+  for (const r of rows) {
+    const m = /Gatilhos: ([^.]*)/.exec(r.pa);
+    if (!m) continue;
+    for (const n of m[1].split(", ")) hitHist[n] = (hitHist[n] || 0) + 1;
+  }
+  console.log("\n— DIAG gatilhos (janelas que dispararam cada um) —");
+  for (const [k, v] of Object.entries(hitHist).sort((a, b) => b[1] - a[1])) console.log(`  ${v}× ${k}`);
   console.log("\n— DIAG sinais em RANGE (por que perderam) —");
   for (const r of rows.filter((x) => x.regime === "range" && x.sinal !== "SEM ENTRADA").slice(0, 5)) {
     console.log(`  ${r.sinal} f5=${r.f5.toFixed(2)} | PA: ${r.pa}`);

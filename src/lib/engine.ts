@@ -689,6 +689,96 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   if (thirdTouchBuy) hits.push({ name: "3º toque do suporte com gatilho", dir: 1, weight: 16, note: "reteste maduro da zona — gatilho de canal" });
   if (thirdTouchSell) hits.push({ name: "3º toque da resistência com gatilho", dir: -1, weight: 16, note: "reteste maduro da zona — gatilho de canal" });
 
+  /* ===== MATERIAL 3 — OPERACIONAL VELA A VELA (gatilhos do e-book) ===== */
+
+  // HARAMI de continuação: vela de força + harami dentro dela, na tendência =
+  // compressão para continuar. "Não pegar travado em S/R" (regra do material).
+  const haramiInside =
+    lastC.h <= prev.h && lastC.l >= prev.l && lastC.body < 0.5 * prev.body && prev.body >= 1.2 * bodyAvg;
+  // pin bar de rejeição dentro do harami não é compressão — é rejeição
+  const haramiPin = wickBuy || wickSell;
+  if (haramiInside && !haramiPin && prev.c > prev.o && flowDir >= 0 && !atRes)
+    hits.push({ name: "harami de continuação de alta", dir: 1, weight: 13, note: "vela de força + harami dentro dela na tendência — compressão para continuar (material vela a vela)" });
+  if (haramiInside && !haramiPin && prev.c < prev.o && flowDir <= 0 && !atSup)
+    hits.push({ name: "harami de continuação de baixa", dir: -1, weight: 13, note: "vela de força + harami dentro dela na tendência — compressão para continuar (material vela a vela)" });
+
+  // CORPO COM CORPO (simetria de reversão): vela esticada deixa rejeição
+  // (pavio) e a seguinte "trava corpo com corpo" — corpos sobrepostos em
+  // simetria = reversão (material vela a vela, seção de reversões)
+  const prevBodyTop = Math.max(prev.o, prev.c);
+  const prevBodyBot = Math.min(prev.o, prev.c);
+  const lastBodyTop = Math.max(lastC.o, lastC.c);
+  const lastBodyBot = Math.min(lastC.o, lastC.c);
+  const bodyOv = Math.min(prevBodyTop, lastBodyTop) - Math.max(prevBodyBot, lastBodyBot);
+  const bodySym = bodyOv >= 0.55 * Math.min(prev.body, lastC.body) && lastC.body >= 0.5 * atrVal;
+  // "esticada" = quase o dobro do corpo médio recente (medida RELATIVA — o
+  // material define visualmente, e tamanhos absolutos variam por ativo)
+  const prevRedStretch = prev.body >= 1.7 * bodyAvg && prev.c < prev.o && prev.wickDown >= 0.3 * prev.body;
+  const prevGreenStretch = prev.body >= 1.7 * bodyAvg && prev.c > prev.o && prev.wickUp >= 0.3 * prev.body;
+  if (prevRedStretch && lastC.c > lastC.o && bodySym && (atSup || priorDecline))
+    hits.push({ name: "corpo com corpo (simetria de reversão de alta)", dir: 1, weight: 16, note: "queda esticada com rejeição + a seguinte trava corpo com corpo em simetria — reversão do material vela a vela" });
+  if (prevGreenStretch && lastC.c < lastC.o && bodySym && (atRes || priorRise))
+    hits.push({ name: "corpo com corpo (simetria de reversão de baixa)", dir: -1, weight: 16, note: "alta esticada com rejeição + a seguinte trava corpo com corpo em simetria — reversão do material vela a vela" });
+
+  // ENTREGA FUTURA: pavio de pressão a favor do fluxo com ESPAÇO livre até a
+  // próxima região = o preço vai "entregar" na direção do pavio. TRAVADA em
+  // suporte/resistência não entra (regra expressa do material)
+  // Leitura de pavios do material: o pavio OPPOSTo à tendência mostra a
+  // PRESSÃO do lado da tendência (na baixa, o pavio superior = vendedores
+  // empurraram de cima; o pavio inferior = rejeição do comprador). Pressão
+  // mais forte que a rejeição + sem região barrando = ENTREGA FUTURA (o
+  // preço segue para o alvo). O martelo (pavio inferior na queda) é rejeição
+  // — NÃO é entrega de baixa.
+  const roomUp = resZone === null || resZone.price - lastC.c > 0.8 * atrVal;
+  const roomDown = supZone === null || lastC.c - supZone.price > 0.8 * atrVal;
+  const pressUp = lastC.wickDown >= 0.9 * lastC.body && lastC.wickDown > 1.6 * lastC.wickUp;
+  const pressDown = lastC.wickUp >= 0.9 * lastC.body && lastC.wickUp > 1.6 * lastC.wickDown;
+  if (flowDir > 0 && pressUp && roomUp && !atRes)
+    hits.push({ name: "entrega futura de alta (pressão do comprador)", dir: 1, weight: 13, note: "pavio inferior mostra a pressão do comprador mais forte que a rejeição e há espaço até a região — o preço vai entregar para cima (material vela a vela)" });
+  if (flowDir < 0 && pressDown && roomDown && !atSup)
+    hits.push({ name: "entrega futura de baixa (pressão do vendedor)", dir: -1, weight: 13, note: "pavio superior mostra a pressão do vendedor mais forte que a rejeição e há espaço até a região — o preço vai entregar para baixo (material vela a vela)" });
+
+  // 3 PRA 1 (probabilidade do material): três velas da mesma cor e a quarta
+  // tende a reverter. O material exige confluência e análise — nunca isolado.
+  // Corpos MODERADOS apenas (três velas FORTES são soldados/corvos = 82%/78%
+  // de CONTINUAÇÃO nas medições) e só na borda contra a série, em contexto fraco.
+  const seq3red = win.slice(-3).every((c) => c.c < c.o) && win.slice(-3).every((c) => c.body < 0.8 * atrVal);
+  const seq3green = win.slice(-3).every((c) => c.c > c.o) && win.slice(-3).every((c) => c.body < 0.8 * atrVal);
+  if (seq3red && weakContext && (atSup || inBottomThird) && !lastStrongRed)
+    hits.push({ name: "3 pra 1 (três baixas → quarta tende a alta)", dir: 1, weight: 12, note: "probabilidade vela a vela: três velas da cor e a quarta reverte — só com confluência de borda (nunca isolada)" });
+  if (seq3green && weakContext && (atRes || inTopThird) && !lastStrongGreen)
+    hits.push({ name: "3 pra 1 (três altas → quarta tende a baixa)", dir: -1, weight: 12, note: "probabilidade vela a vela: três velas da cor e a quarta reverte — só com confluência de borda (nunca isolada)" });
+
+  // RETRAÇÃO À MÉDIA 5 (EMA5 do material): após vela de força rompendo,
+  // esperar o preço voltar e tocar a média 5 — gatilho de retração
+  let ema5 = closes[0];
+  for (const c of closes) ema5 = ema5 + (c - ema5) * (2 / 6);
+  const touchedEma5 = lastC.l <= ema5 && lastC.h >= ema5;
+  const hadBreakCandle = win
+    .slice(-4, -1)
+    .some((c) => c.body >= 1.5 * bodyAvg && ((flowDir > 0 && c.c > c.o) || (flowDir < 0 && c.c < c.o)));
+  if (flowDir > 0 && hadBreakCandle && touchedEma5 && lastC.c > lastC.o && !atRes)
+    hits.push({ name: "retração à média 5 (gatilho EMA5)", dir: 1, weight: 14, note: "após a vela de força, o preço voltou a tocar a EMA 5 — gatilho de retração do material vela a vela" });
+  if (flowDir < 0 && hadBreakCandle && touchedEma5 && lastC.c < lastC.o && !atSup)
+    hits.push({ name: "retração à média 5 (gatilho EMA5)", dir: -1, weight: 14, note: "após a vela de força, o preço voltou a tocar a EMA 5 — gatilho de retração do material vela a vela" });
+
+  // NÃO REVERTER CONTRA ROMPIMENTO CONFIRMADO (regra expressa do material):
+  // se o preço ROMPEU o suporte/resistência com fechamento além, mesmo com
+  // rejeição/pavio não se entra tentando reverter — a falha do rompimento
+  // (sweep que volta) é outra história e continua valendo
+  // corpo de força fechando além = rompimento CONFIRMADO; pin bar/martelo que
+  // fecha um pouco além é varredura (turtle), não rompimento — a rejeição vale
+  const brkDown = lastC.c < priorLow && lastC.c < lastC.o && lastC.body > 0.5 * atrVal;
+  const brkUp = lastC.c > priorHigh && lastC.c > lastC.o && lastC.body > 0.5 * atrVal;
+  if (brkDown || brkUp) {
+    const reversalKinds = ["martelo", "rejeição de", "RSI ", "estacado", "fechamento na borda", "corpo com corpo", "reversão de duas velas", "3 pra 1"];
+    for (let i = hits.length - 1; i >= 0; i--) {
+      const h = hits[i];
+      const againstBreak = (brkDown && h.dir === 1) || (brkUp && h.dir === -1);
+      if (againstBreak && reversalKinds.some((k) => h.name.includes(k))) hits.splice(i, 1);
+    }
+  }
+
   const buyHits = hits.filter((h) => h.dir === 1);
   const sellHits = hits.filter((h) => h.dir === -1);
   const bestBuy = buyHits.reduce((a, b) => (b.weight > (a?.weight ?? -1) ? b : a), undefined as Hit | undefined);
@@ -967,6 +1057,12 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   // (o fluxo trouxe o preço até a borda) — a censura de Elder é régua de
   // tendência, não do fade com stop além da extremidade
   const edgeFade = lateral && dir !== 0 && (edgeBuy || edgeSell);
+  // MATERIAL 3 (vela a vela): a entrada de retração acontece DURANTE o impulso
+  // contra — "a vela seguinte busca a média 5, entrada na retração". Com o
+  // gatilho de retração qualificado (vela de força recente + toque da EMA 5 +
+  // fechamento a favor) a censura de Elder cede: ela é regra de TENDÊNCIA e a
+  // retração à média é a exceção operável do próprio material.
+  const retracaoGatilho = dir !== 0 && hits.some((h) => h.name.includes("retração à média") && h.dir === dir);
 
   // vela de ENTRADA forte contra a tendência (corpo ≥ 0,55 ATR) = reversão
   // provável em curso — não entrar a favor do movimento antigo (backtest:
@@ -999,10 +1095,10 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
       "Vela de entrada forte contra a tendência ou duas velas fechando contra (possível reversão em curso) — aguardar resolução.",
     );
   }
-  if (dir > 0 && impulseDown && !pullbackContinuation && !edgeFade) {
+  if (dir > 0 && impulseDown && !pullbackContinuation && !edgeFade && !retracaoGatilho) {
     motivosSemEntrada.push("Censura de Elder: impulso VERMELHO (EMA 13 e histograma MACD caindo) — proibido comprar neste bar.");
   }
-  if (dir < 0 && impulseUp && !pullbackContinuation && !edgeFade) {
+  if (dir < 0 && impulseUp && !pullbackContinuation && !edgeFade && !retracaoGatilho) {
     motivosSemEntrada.push("Censura de Elder: impulso VERDE (EMA 13 e histograma MACD subindo) — proibido vender neste bar.");
   }
 
