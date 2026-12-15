@@ -734,9 +734,13 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     lastC.h <= prev.h && lastC.l >= prev.l && lastC.body < 0.5 * prev.body && prev.body >= 1.2 * bodyAvg;
   // pin bar de rejeição dentro do harami não é compressão — é rejeição
   const haramiPin = wickBuy || wickSell;
-  if (haramiInside && !haramiPin && prev.c > prev.o && flowDir >= 0 && !atRes)
+  // "não pegar travado em S/R": parede de MÚLTIPLOS toques recusa o harami;
+  // um swing de 1 toque recém-criado pela vela de força não é parede
+  const wallBuy = atRes && (resZone?.touches ?? 0) >= 2;
+  const wallSell = atSup && (supZone?.touches ?? 0) >= 2;
+  if (haramiInside && !haramiPin && prev.c > prev.o && flowDir >= 0 && !wallBuy)
     hits.push({ name: "harami de continuação de alta", dir: 1, weight: 13, note: "vela de força + harami dentro dela na tendência — compressão para continuar (material vela a vela)" });
-  if (haramiInside && !haramiPin && prev.c < prev.o && flowDir <= 0 && !atSup)
+  if (haramiInside && !haramiPin && prev.c < prev.o && flowDir <= 0 && !wallSell)
     hits.push({ name: "harami de continuação de baixa", dir: -1, weight: 13, note: "vela de força + harami dentro dela na tendência — compressão para continuar (material vela a vela)" });
 
   // CORPO COM CORPO (simetria de reversão): vela esticada deixa rejeição
@@ -817,8 +821,12 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   if (climaxIdx >= 0) {
     const climaxC = win[climaxIdx];
     const acum = win.slice(climaxIdx + 1, m - 1);
+    // velas de acúmulo: corpos pequenos PERTO do corpo do clímax (Wyckoff:
+    // barras estreitas depois do clímax — medir contra o fim da janela seria
+    // diluído pela própria saída)
     const compressedSeq =
-      acum.length >= 2 && acum.every((c) => c.body <= 0.7 * bodyAvg && c.h - c.l <= 1.3 * atrVal);
+      acum.length >= 2 &&
+      acum.every((c) => c.body <= 0.45 * climaxC.body && c.h - c.l <= 1.3 * atrVal);
     const acuTop = acum.length ? Math.max(...acum.map((c) => c.h)) : NaN;
     const acuBot = acum.length ? Math.min(...acum.map((c) => c.l)) : NaN;
     const climaxRejLow = climaxC.wickDown > 1.2 * climaxC.wickUp;

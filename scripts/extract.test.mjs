@@ -30,6 +30,9 @@ function makeChart({
   watermark = false, // marca d'água grande atrás das velas
   bordered = false, // corpos de vela com contorno mais escuro (brokers reais)
   gradient = false, // fundo com varredura de luminância (TradingView)
+  browserChrome = false, // aba + barra de endereço do navegador no topo (print real)
+  lowContrast = false, // velas apagadas (baixo contraste com o fundo)
+  aliased = false, // bordas suavizadas/anti-aliasing (pixels mesclados)
 }) {
   const data = new Uint8ClampedArray(W * H * 4);
   const bg = theme === "dark" ? [19, 23, 34] : [255, 255, 255];
@@ -61,6 +64,16 @@ function makeChart({
       const k = 1 + (y / H - 0.5) * 0.14;
       rect(0, y, W - 1, y, [Math.round(bg[0] * k), Math.round(bg[1] * k), Math.round(bg[2] * k)]);
     }
+  }
+
+  if (browserChrome) {
+    const chrome = theme === "dark" ? [32, 36, 48] : [228, 230, 236];
+    const tab = theme === "dark" ? [44, 50, 66] : [245, 246, 250];
+    rect(0, 0, W - 1, 34, chrome); // barra de abas
+    rect(8, 6, 120, 30, tab); // aba ativa
+    rect(130, 6, 180, 28, chrome);
+    rect(0, 35, W - 1, 58, theme === "dark" ? [26, 30, 42] : [252, 252, 254]); // endereço
+    rect(14, 40, 320, 53, theme === "dark" ? [38, 44, 60] : [238, 240, 245]);
   }
 
   // geometria de overlays que encobrem velas (entram na verdade do pintor)
@@ -103,7 +116,8 @@ function makeChart({
     const top = Math.min(yO, yC);
     const bot = Math.max(yO, yC);
     const isBull = c.c >= c.o;
-    const col = isBull ? bull : bear;
+    let col = isBull ? bull : bear;
+    if (lowContrast) col = [Math.round((col[0] + bg[0]) / 2), Math.round((col[1] + bg[1]) / 2), Math.round((col[2] + bg[2]) / 2)];
     lineV(x, yH, yL, col);
     const hollowThis = hollow === "both" || (hollow === "mt5" && isBull);
     if (hollowThis) {
@@ -118,6 +132,12 @@ function makeChart({
       const bx0 = x - Math.round(bodyW / 2);
       const bx1 = x + Math.round(bodyW / 2);
       rect(bx0, top, bx1, bot, col);
+      if (aliased && bx1 > bx0) {
+        const blend = [Math.round((col[0] + bg[0]) / 2), Math.round((col[1] + bg[1]) / 2), Math.round((col[2] + bg[2]) / 2)];
+        rect(bx0, top, bx0, bot, blend);
+        rect(bx1, top, bx1, bot, blend);
+        rect(x, yH, x, yH, blend);
+      }
       if (bordered && bot > top) {
         const dk = [(col[0] * 0.5) | 0, (col[1] * 0.5) | 0, (col[2] * 0.5) | 0];
         lineH(top, bx0, bx1, dk);
@@ -376,6 +396,13 @@ const scenarios = [
   ["crosshair + tag de preço", { candles: seq(24, "lat", 139), bull: [34, 197, 94], bear: [239, 68, 68], crosshair: true }, { minRatio: 0.6, maxExtra: 10, dirMin: 0.8, rhoMin: 0.6 }],
   ["print realista completo (tudo junto)", { candles: seq(32, "up", 149), bull: [38, 166, 154], bear: [239, 83, 80], crosshair: true, tooltip: true, watermark: true, gradient: true, bordered: true }, { minRatio: 0.55, maxExtra: 16, dirMin: 0.8, rhoMin: 0.55 }],
   ["8 velas gigantes (zoom máximo)", { candles: seq(8, "down", 151), bull: [46, 204, 113], bear: [231, 76, 60] }, { minRatio: 0.7, maxExtra: 4, dirMin: 0.85, rhoMin: 0.6 }],
+  // — segunda leva de prints reais (Rodada 9: mais gráficos, mais casos) —
+  ["print de navegador (aba + barra de endereço)", { candles: seq(30, "lat", 157), bull: [38, 166, 154], bear: [239, 83, 80], browserChrome: true }, { minRatio: 0.6, maxExtra: 12, dirMin: 0.8, rhoMin: 0.6 }],
+  ["velas apagadas (baixo contraste)", { candles: seq(26, "up", 163), bull: [38, 166, 154], bear: [239, 83, 80], lowContrast: true }, { minRatio: 0.55, maxExtra: 12, dirMin: 0.75, rhoMin: 0.55 }],
+  ["bordas suavizadas (anti-aliasing)", { candles: seq(28, "down", 167), bull: [38, 166, 154], bear: [239, 83, 80], aliased: true }, { minRatio: 0.6, maxExtra: 12, dirMin: 0.8, rhoMin: 0.6 }],
+  ["tema roxo (IQ Option)", { candles: seq(30, "up", 173), bull: [168, 85, 247], bear: [244, 114, 182] }, { minRatio: 0.65, maxExtra: 10, dirMin: 0.85, rhoMin: 0.6 }],
+  ["6 velas (mínimo absoluto do leitor)", { candles: seq(6, "lat", 179), bull: [38, 166, 154], bear: [239, 83, 80] }, { minRatio: 0.8, maxExtra: 3, dirMin: 0.85, rhoMin: 0.6 }],
+  ["navegador + crosshair + gradiente (tudo)", { candles: seq(34, "up", 181), bull: [38, 166, 154], bear: [239, 83, 80], browserChrome: true, crosshair: true, gradient: true, aliased: true }, { minRatio: 0.55, maxExtra: 14, dirMin: 0.8, rhoMin: 0.55 }],
 ];
 
 const readings = {};
@@ -469,6 +496,46 @@ const checks = [
   engineCheck("three outside up em pullback → COMPRA", readingFrom(tou), "COMPRA", ["confirmado"]),
   engineCheck("martelo clássico em pullback de alta → COMPRA", readingFrom(hammerUp), "COMPRA", ["martelo"]),
   engineCheck("martelo no fim da queda sozinho → SEM ENTRADA", readingFrom(hammerDn), "SEM ENTRADA", ["martelo", "gatilho", "Estrutura"]),
+
+  // — estratégias vela a vela do material 3 + Wyckoff (Rodada 9.1) —
+  ...(() => {
+    const mkC = (o, c, hh, l, x) => ({ x, o, c, h: hh, l, bullish: c >= o, body: Math.abs(c - o), wickUp: hh - Math.max(o, c), wickDown: Math.min(o, c) - l });
+    const baseUp = (last2) => {
+      const cs = []; let p = 55;
+      for (let i = 0; i < 34; i++) { const o = p, c = p + 1.2 + (i % 3) * 0.5; cs.push(mkC(o, c, Math.max(o, c) + 1, Math.min(o, c) - 1, i * 6)); p = c; }
+      last2.forEach((k, j) => cs.push(mkC(k.o, k.c, k.h, k.l, (34 + j) * 6)));
+      return cs;
+    };
+    const rd = (cs) => ({ ok: true, reason: "", quality: 90, candles: cs });
+    // par força+harami sob parede de S/R: a parede RECUSA o harami (regra do
+    // material) e a entrada vem pela rejeição de suporte
+    const a1 = rd(baseUp([
+      { o: 112, c: 108, h: 113, l: 107 }, { o: 108, c: 104, h: 109, l: 103 },
+      { o: 104, c: 114, h: 115, l: 103 }, { o: 107, c: 110, h: 111, l: 106 },
+    ]));
+    // corpo com corpo: padrão IDENTIFICADO mas entrada recusada sem gatilho
+    // de vela confirmado — recusa honesta, não forçar entrada
+    const cs2 = []; let p2 = 60;
+    for (let i = 0; i < 36; i++) { const o = p2, c = p2 + (i % 2 === 0 ? -1.6 : 1.3); cs2.push(mkC(o, c, Math.max(o, c) + 1, Math.min(o, c) - 1, i * 6)); p2 = c; }
+    cs2.push(mkC(52, 42, 53, 38, 36 * 6), mkC(43, 51, 52, 42, 37 * 6));
+    // correção 50-70% com retoque da média
+    const a3 = rd(baseUp([
+      { o: 112, c: 108, h: 113, l: 107 }, { o: 108, c: 104, h: 109, l: 103 },
+      { o: 104, c: 114, h: 115, l: 103 }, { o: 109, c: 111.5, h: 112, l: 107.5 },
+    ]));
+    // saída de acúmulo após clímax (Wyckoff): padrão IDENTIFICADO; sem
+    // confirmação de fluxo a entrada fica recusada (honesto)
+    const cs4 = []; let p4 = 60;
+    for (let i = 0; i < 30; i++) { const o = p4, c = p4 - 1.6; cs4.push(mkC(o, c, Math.max(o, c) + 1, Math.min(o, c) - 1, i * 6)); p4 = c; }
+    cs4.push(mkC(30, 22, 31, 16, 30 * 6), mkC(23, 22, 24.2, 21, 31 * 6), mkC(22, 22.8, 23.8, 21, 32 * 6),
+      mkC(22.5, 23, 23.8, 21.8, 33 * 6), mkC(23, 25.5, 26, 22.6, 34 * 6), mkC(25.5, 27, 27.5, 25, 35 * 6));
+    return [
+      engineCheck("harami sob parede recusa, entra na rejeição → COMPRA", a1, "COMPRA", ["rejeição de suporte"]),
+      engineCheck("corpo com corpo identificado sem confirmação → recusa", rd(cs2), "SEM ENTRADA", ["corpo com corpo"]),
+      engineCheck("correção 50–70% com retoque da média → COMPRA", a3, "COMPRA", ["correção 50–70%"]),
+      engineCheck("saída de acúmulo (Wyckoff) identificada sem fluxo → recusa", rd(cs4), "SEM ENTRADA", ["saída de acúmulo após clímax"]),
+    ];
+  })(),
 ];
 passCount += checks.filter(Boolean).length;
 total += checks.length;
