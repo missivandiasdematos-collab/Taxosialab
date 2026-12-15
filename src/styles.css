@@ -1888,6 +1888,27 @@ img {
   outline: 1px solid currentColor;
 }
 
+/* estratégia usada + leitura vela a vela (clareza da decisão) */
+.note-strategy {
+  border-color: rgba(167, 139, 250, 0.45);
+  background: rgba(167, 139, 250, 0.08);
+}
+
+.strategy-line {
+  margin: 2px 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.candle-story {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  letter-spacing: 0.2px;
+  opacity: 0.88;
+}
+
 .pip-mark-hint {
   grid-column: 1 / -1;
   text-align: center;

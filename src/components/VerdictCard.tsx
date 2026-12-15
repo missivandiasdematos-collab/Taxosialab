@@ -243,6 +243,16 @@ export function VerdictCard({ record, feedbackDone, onFeedback }: VerdictCardPro
         </div>
       )}
 
+      {r.estrategia && r.estrategia !== "—" && (
+        <div className="note-block note-strategy">
+          <div className="note-title">ESTRATÉGIA USADA</div>
+          <p className="strategy-line">{r.estrategia}</p>
+          {r.leituraVela && r.leituraVela !== "—" && (
+            <p className="candle-story">{r.leituraVela}</p>
+          )}
+        </div>
+      )}
+
       <div className="signal-box verdict-final">
         <div className="signal-row">
           <span className="signal-label">VEREDITO FINAL</span>
