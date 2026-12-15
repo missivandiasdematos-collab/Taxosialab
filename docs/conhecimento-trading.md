@@ -706,3 +706,47 @@ limpos. Deploys Vercel a cada rodada.
    material também afirma isso).
 5. Validação em conta real/pares específicos (OTC etc.) fora do escopo do
    backtest sintético — os regimes medem o MOTOR, não o mercado do usuário.
+
+
+## Rodada 9 — Leitura vela a vela + estratégia explícita (2026-12-12)
+
+O usuário pediu: identificar cada vela de forma única e na estrutura geral
+(subida, descida, reversão), com papéis como vela de acúmulo, vela de comando
+("lá atrás") e vela de descanso no meio, velocidade calculada melhor, e
+clareza de QUAL estratégia foi usada. Pesquisa com fontes reais (Wyckoff +
+VAcc de Scott Cong) e implementação:
+
+- **Papéis dos candles** (classificação vela a vela na narrativa): comando
+  (corpo de força limpo, > 1,25 ATR, pavios < 80% do corpo), força, impulsão
+  (range grande), rejeição (pin), descanso (contrária após série de 2+),
+  acúmulo (corpo pequeno comprimido), fraqueza (contrária forte), comum.
+- **Leitura vela a vela** no relatório: cadeia dos últimos 6 papéis
+  ("acúmulo de baixa → comando de baixa → … (atual)"), estrutura da janela
+  (subida/descida/acumulação/lateral + "possível reversão em formação") e a
+  posição da vela de comando ("há N velas").
+- **Estratégia explícita** (`estrategia`): família usada (falha de rompimento,
+  rejeição em zona, absorção, continuação com o fluxo, reversão à média,
+  zonas e estrutura) + gatilho principal + confluências. No site: bloco
+  ESTRATÉGIA USADA + LEITURA VELA A VELA.
+- **Velocidade (VAcc)**: taxa de variação ponderada por idade das velas
+  ((C−Cₜ₋ᵢ)/i média das últimas 10), aceleração = Δvelocidade, tudo em ATR
+  por vela. "momento acelerando" = velocidade a favor do fluxo + aceleração
+  na mesma direção. Divergência de velocidade amplia o escore de exaustão.
+- **Sequências Wyckoff** (apenas assinatura de PREÇO — volume não existe na
+  leitura da imagem, ficou de fora com honestidade): saída de acúmulo após
+  clímax (clímax com rejeição → compressão → rompimento), teste do spring /
+  upthrust NA BORDA do range (fundo mais alto / topo mais baixo).
+- **Aprendizado por estratégia**: `strategyFamily` + `deriveStrategyStats` —
+  o diário WIN/LOSS mostra o win rate por família de estratégia.
+- **Mais testes com mais gráficos**: +6 cenários de extração (navegador, baixo
+  contraste, anti-aliasing, tema roxo IQ Option, 6 velas, tudo junto) e +4
+  fixtures do motor (harami sob parede, corpo com corpo sem confirmação,
+  correção 50–70%, saída de acúmulo). Total 36 verificações.
+- **Medições**: backtest 2 sementes × 1000 mantido (657–658 sinais · 75% H5 ·
+  81% H10 · 0,68–0,69 ATR de vantagem). "momento acelerando" 6×/1000 (raros
+  no gerador, esperado — velocidade é traço de mercado real).
+- **Lições de fixture**: dados sintéticos com escala inconsistente inflam o
+  ATR e quebram gatilhos; "tendência firme + padrão de reversão" RECUSA
+  entrada (regra do usuário: "tendência forte não é entrada automática") —
+  fixtures de reversão devem ter tendência fraca/mista; harami é recusado por
+  parede de S/R de 2+ toques ("não pegar travado em S/R").
