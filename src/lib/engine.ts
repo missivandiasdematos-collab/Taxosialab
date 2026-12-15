@@ -850,10 +850,19 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   }
   // o teste acontece NA BORDA do range (a assinatura de acúmulo é na região
   // do fundo/topo — longe dela o mesmo desenho é ruído)
-  if (sweepLowIdx >= 0 && sweepLowIdx < m - 1 && lastC.l > win[sweepLowIdx].l && lastC.c >= lastC.o && (atSup || inBottomThird))
-    hits.push({ name: "teste do spring (fundo mais alto — Wyckoff)", dir: 1, weight: 14, note: "varredura absorvida e o teste segura fundo mais alto na borda — oferta esgotada, assinatura de acúmulo" });
-  if (sweepHighIdx >= 0 && sweepHighIdx < m - 1 && lastC.h < win[sweepHighIdx].h && lastC.c <= lastC.o && (atRes || inTopThird))
-    hits.push({ name: "teste do upthrust (topo mais baixo — Wyckoff)", dir: -1, weight: 14, note: "varredura absorvida e o teste segura topo mais baixo na borda — demanda esgotada, assinatura de distribuição" });
+  // Wyckoff SMI: teste de qualidade exige risco/retorno ≥ 3:1 (stop abaixo do
+  // fundo do spring; potencial = topo do range − entrada). Sem range medido, o
+  // gate não bloqueia (honesto: não dá para calcular sem as bordas).
+  const riskBuy = sweepLowIdx >= 0 ? Math.max(lastC.c - win[sweepLowIdx].l, 0.2 * atrVal) : Infinity;
+  const riskSell = sweepHighIdx >= 0 ? Math.max(win[sweepHighIdx].h - lastC.c, 0.2 * atrVal) : Infinity;
+  const winHi = Math.max(...win.map((c) => c.h));
+  const winLo = Math.min(...win.map((c) => c.l));
+  const rr3Buy = winHi - lastC.c >= 3 * riskBuy;
+  const rr3Sell = lastC.c - winLo >= 3 * riskSell;
+  if (sweepLowIdx >= 0 && sweepLowIdx < m - 1 && lastC.l > win[sweepLowIdx].l && lastC.c >= lastC.o && (atSup || inBottomThird) && rr3Buy)
+    hits.push({ name: "teste do spring (fundo mais alto — Wyckoff)", dir: 1, weight: 14, note: "varredura absorvida e o teste segura fundo mais alto na borda — oferta esgotada; stop abaixo do fundo do spring, risco/retorno ≥ 3:1" });
+  if (sweepHighIdx >= 0 && sweepHighIdx < m - 1 && lastC.h < win[sweepHighIdx].h && lastC.c <= lastC.o && (atRes || inTopThird) && rr3Sell)
+    hits.push({ name: "teste do upthrust (topo mais baixo — Wyckoff)", dir: -1, weight: 14, note: "varredura absorvida e o teste segura topo mais baixo na borda — demanda esgotada; stop acima do topo do upthrust, risco/retorno ≥ 3:1" });
 
   // MOMENTO ACELERANDO (material 3 §12 + VAcc): velocidade a favor do fluxo e
   // aceleração na mesma direção, com série de velas a favor = momento ganhando
