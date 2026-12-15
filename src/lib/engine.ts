@@ -64,6 +64,10 @@ export interface JarvisReport {
   timestamp: number;
   /** nomes dos gatilhos de price action que dispararam (para o diário/evolução) */
   gatilhos: string[];
+  /** qual família de estratégia foi usada (clareza da decisão) */
+  estrategia: string;
+  /** narrativa vela a vela: papéis dos candles na sequência */
+  leituraVela: string;
 }
 
 export const IGNORADOS =
@@ -397,6 +401,22 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   };
 
   /* ================= ACELERAÇÃO (peso 20) ================= */
+  /* VELOCIDADE à moda VAcc (Scott Cong, Stocks & Commodities 2023):
+     média ponderada das taxas de variação — v_i = (C−C_{t−i})/i — e a
+     ACELERAÇÃO é a mesma média sobre a série de velocidade. Medida em
+     ATR/vela para ser comparável entre ativos. */
+  const nVel = Math.min(10, m - 2);
+  let vel = 0;
+  for (let i = 1; i <= nVel; i++) vel += (closes[m - 1] - closes[m - 1 - i]) / i;
+  vel /= Math.max(1, nVel);
+  let velPrev = 0;
+  if (m - 2 - nVel >= 0) {
+    for (let i = 1; i <= nVel; i++) velPrev += (closes[m - 2] - closes[m - 2 - i]) / i;
+    velPrev /= Math.max(1, nVel);
+  }
+  const accel = vel - velPrev;
+  const velAtr = vel / Math.max(atrVal, 1e-6);
+
   const recent5 = win.slice(-5);
   const prev5 = win.slice(-10, -5);
   const bodyRatio =
@@ -426,21 +446,34 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const sweepLow = lastC.l < priorLow && lastC.c > priorLow;
   const sweep = sweepHigh || sweepLow;
 
+  const accelAligned =
+    flowDir !== 0 && Math.sign(accel) === flowDir && Math.abs(accel) > 0.03 * atrVal ? 6 : 0;
   const acelScore = clamp(
     26 +
       clamp((bodyRatio - 0.6) * 34, -14, 30) +
       clamp(consec * 5, 0, 20) +
       (breakout ? 16 : 0) +
-      (bos ? 10 : 0),
+      (bos ? 10 : 0) +
+      accelAligned,
     0,
     100,
   );
+  const velLabel =
+    Math.abs(velAtr) < 0.05
+      ? "próxima de zero"
+      : `${Math.abs(velAtr).toFixed(2)} ATR/vela ${velAtr > 0 ? "para cima" : "para baixo"}`;
+  const accelLabel =
+    Math.abs(accel) < 0.03 * atrVal
+      ? "estável"
+      : accel > 0
+        ? "acelerando"
+        : "desacelerando";
   const aceleracao: ComponentScore = {
     label: "ACELERAÇÃO",
     score: Math.round(acelScore),
     weight: 20,
     points: Math.round((acelScore * 20) / 100),
-    detail: `Corpos ${bodyRatio >= 1 ? "expandindo" : "reduzindo"} (${bodyRatio.toFixed(2)}×), ${consec} candle(s) no sentido do fluxo${breakout ? ", rompimento do range" : ""}${bos ? " com BOS (corpo fechou além do swing)" : ""}${sweep ? " — sweep de liquidez detectado (pavio furou e fechou de volta)" : ""}.`,
+    detail: `Corpos ${bodyRatio >= 1 ? "expandindo" : "reduzindo"} (${bodyRatio.toFixed(2)}×), ${consec} candle(s) no sentido do fluxo${breakout ? ", rompimento do range" : ""}${bos ? " com BOS (corpo fechou além do swing)" : ""}${sweep ? " — sweep de liquidez detectado (pavio furou e fechou de volta)" : ""} Velocidade ${velLabel} (${accelLabel} — VAcc).`,
   };
 
   /* ================= DESACELERAÇÃO / EXAUSTÃO ================= */
@@ -765,6 +798,66 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     hits.push({ name: "retração à média 5 (gatilho EMA5)", dir: 1, weight: 14, note: "após a vela de força, o preço voltou a tocar a EMA 5 — gatilho de retração do material vela a vela" });
   if (flowDir < 0 && hadBreakCandle && touchedEma5 && lastC.c < lastC.o && !atSup)
     hits.push({ name: "retração à média 5 (gatilho EMA5)", dir: -1, weight: 14, note: "após a vela de força, o preço voltou a tocar a EMA 5 — gatilho de retração do material vela a vela" });
+
+  /* ===== SEQUÊNCIAS — Wyckoff (acúmulo/spring) + material 3 (momento) ===== */
+
+  // SAÍDA DE ACÚMULO APÓS CLÍMAX: vela esticada com rejeição (clímax) seguida
+  // de velas comprimidas (acúmulo) e fechamento saindo da compressão na
+  // direção da reversão — a assinatura de preço do esquema de acúmulo de
+  // Wyckoff (clímax de venda → range → SOS). Sem volume na leitura da imagem:
+  // usa apenas a assinatura de PREÇO do esquema.
+  let climaxIdx = -1;
+  for (let k = Math.max(1, m - 9); k <= m - 3; k++) {
+    const c = win[k];
+    if (c.body >= 1.5 * bodyAvg && c.wickUp + c.wickDown >= 0.7 * c.body) {
+      climaxIdx = k;
+      break;
+    }
+  }
+  if (climaxIdx >= 0) {
+    const climaxC = win[climaxIdx];
+    const acum = win.slice(climaxIdx + 1, m - 1);
+    const compressedSeq =
+      acum.length >= 2 && acum.every((c) => c.body <= 0.7 * bodyAvg && c.h - c.l <= 1.3 * atrVal);
+    const acuTop = acum.length ? Math.max(...acum.map((c) => c.h)) : NaN;
+    const acuBot = acum.length ? Math.min(...acum.map((c) => c.l)) : NaN;
+    const climaxRejLow = climaxC.wickDown > 1.2 * climaxC.wickUp;
+    const climaxRejHigh = climaxC.wickUp > 1.2 * climaxC.wickDown;
+    if (compressedSeq && climaxRejLow && lastC.c > acuTop && lastC.c > lastC.o)
+      hits.push({ name: "saída de acúmulo após clímax (Wyckoff)", dir: 1, weight: 16, note: "clímax com rejeição + compressão de acúmulo + rompimento da compressão — sequência de reversão do esquema de acúmulo" });
+    if (compressedSeq && climaxRejHigh && lastC.c < acuBot && lastC.c < lastC.o)
+      hits.push({ name: "saída de distribuição após clímax (Wyckoff)", dir: -1, weight: 16, note: "clímax com rejeição + compressão de distribuição + rompimento da compressão — sequência de reversão do esquema de distribuição" });
+  }
+
+  // TESTE DO SPRING (Wyckoff): a varredura do fundo volta para dentro e o
+  // candle seguinte segura um fundo MAIS ALTO = oferta esgotada naquele nível
+  let sweepLowIdx = -1;
+  let sweepHighIdx = -1;
+  for (let k = Math.max(1, m - 3); k < m; k++) {
+    const c = win[k];
+    const priorLoK = Math.min(...win.slice(Math.max(0, k - 12), k).map((x) => x.l));
+    const priorHiK = Math.max(...win.slice(Math.max(0, k - 12), k).map((x) => x.h));
+    if (c.l < priorLoK && c.c > priorLoK && sweepLowIdx < 0) sweepLowIdx = k;
+    if (c.h > priorHiK && c.c < priorHiK && sweepHighIdx < 0) sweepHighIdx = k;
+  }
+  // o teste acontece NA BORDA do range (a assinatura de acúmulo é na região
+  // do fundo/topo — longe dela o mesmo desenho é ruído)
+  if (sweepLowIdx >= 0 && sweepLowIdx < m - 1 && lastC.l > win[sweepLowIdx].l && lastC.c >= lastC.o && (atSup || inBottomThird))
+    hits.push({ name: "teste do spring (fundo mais alto — Wyckoff)", dir: 1, weight: 14, note: "varredura absorvida e o teste segura fundo mais alto na borda — oferta esgotada, assinatura de acúmulo" });
+  if (sweepHighIdx >= 0 && sweepHighIdx < m - 1 && lastC.h < win[sweepHighIdx].h && lastC.c <= lastC.o && (atRes || inTopThird))
+    hits.push({ name: "teste do upthrust (topo mais baixo — Wyckoff)", dir: -1, weight: 14, note: "varredura absorvida e o teste segura topo mais baixo na borda — demanda esgotada, assinatura de distribuição" });
+
+  // MOMENTO ACELERANDO (material 3 §12 + VAcc): velocidade a favor do fluxo e
+  // aceleração na mesma direção, com série de velas a favor = momento ganhando
+  if (
+    flowDir !== 0 &&
+    Math.sign(accel) === flowDir &&
+    Math.abs(velAtr) >= 0.22 &&
+    consec >= 2 &&
+    !(flowDir > 0 && atRes) &&
+    !(flowDir < 0 && atSup)
+  )
+    hits.push({ name: "momento acelerando (velocidade VAcc)", dir: flowDir > 0 ? 1 : -1, weight: 13, note: `velocidade ${Math.abs(velAtr).toFixed(2)} ATR/vela e aceleração a favor — o momento ganha ritmo` });
 
   // NÃO REVERTER CONTRA ROMPIMENTO CONFIRMADO (regra expressa do material):
   // se o preço ROMPEU o suporte/resistência com fechamento além, mesmo com
@@ -1142,10 +1235,61 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     clamp(nota * 0.58 + reading.quality * 0.16 + (dir !== 0 ? 16 : 0) + Math.min(confluence * 4, 12) + (aligned ? 6 : 0), 0, 99),
   );
 
+  /* ===== LEITURA VELA A VELA — papéis dos candles (material 3 + Wyckoff) =====
+     Cada vela do fim da janela ganha um papel: comando (corpo de força limpo),
+     força, impulsão (range grande), rejeição (pin), descanso (contrária após
+     série), acúmulo (corpo pequeno comprimido), fraqueza (contrária forte) ou
+     comum. A narrativa mostra a SEQUÊNCIA — o que o gráfico está contando. */
+  const classifyRole = (c: Candle, prevC: Candle | undefined, streakSame: number): string => {
+    const wickTotal = c.wickUp + c.wickDown;
+    const pin = c.wickDown >= 2 * Math.max(c.body, 0.05 * atrVal) || c.wickUp >= 2 * Math.max(c.body, 0.05 * atrVal);
+    const counter = prevC !== undefined && (c.c >= c.o) !== (prevC.c >= prevC.o);
+    if (c.body > 1.25 * atrVal && wickTotal < 0.8 * c.body) return "comando";
+    if (c.body >= 1.2 * bodyAvg && wickTotal < 1.2 * c.body) return "força";
+    if (c.body >= 0.8 * bodyAvg && c.h - c.l >= 1.5 * atrVal) return "impulsão";
+    if (pin) return "rejeição";
+    if (counter && streakSame >= 2 && c.body <= 1.1 * bodyAvg) return "descanso";
+    if (counter && c.body >= 0.8 * bodyAvg) return "fraqueza";
+    if (c.body <= 0.55 * bodyAvg && c.h - c.l <= 1.1 * atrVal) return "acúmulo";
+    return "comum";
+  };
+  const lastRoles: string[] = [];
+  {
+    const from = Math.max(1, m - 6);
+    for (let k = from; k < m; k++) {
+      let streak = 0;
+      for (let j = k - 1; j > 0; j--) {
+        if ((win[j].c >= win[j].o) === (win[k].c >= win[k].o) && (win[j - 1].c >= win[j - 1].o) === (win[k].c >= win[k].o)) streak++;
+        else break;
+      }
+      const role = classifyRole(win[k], win[k - 1], streak);
+      const side = role === "comum" ? "" : win[k].c >= win[k].o ? " de alta" : " de baixa";
+      lastRoles.push(`${role}${side}${k === m - 1 ? " (atual)" : ""}`);
+    }
+  }
+  const leituraVela = `Leitura vela a vela: ${lastRoles.join(" → ")}.`;
+
+  const famOf = (n: string): string => {
+    if (/varredura|turtle|spring|upthrust/.test(n)) return "falha de rompimento (varredura de liquidez)";
+    if (/martelo|estrela|rejeição de|corpo com corpo|pin bar/.test(n)) return "reversão por rejeição em zona";
+    if (/engolimento|outside/.test(n)) return "absorção (engolimento)";
+    if (/corvos|soldados|harami|continuação|entrega futura|retração à média|inside|acúmulo|momento|comando/.test(n))
+      return "continuação com o fluxo";
+    if (/fechamento na borda|RSI|estacado|3 pra 1|descanso/.test(n)) return "reversão à média (range)";
+    if (/W \(|M \(|3º toque/.test(n)) return "zonas e estrutura (toques)";
+    return "price action combinado";
+  };
+  const bestOverall =
+    bestBuy && bestSell ? (bestBuy.weight >= bestSell.weight ? bestBuy : bestSell) : (bestBuy ?? bestSell);
+  const estrategia =
+    sinal !== "SEM ENTRADA" && bestOverall
+      ? `Estratégia: ${famOf(bestOverall.name)} — gatilho principal "${bestOverall.name}"${hits.length > 1 ? `, com ${hits.length - 1} confluência(s)` : ""}.`
+      : "Estratégia: nenhuma qualificada — aguardando a tríade (tendência + região + padrão).";
+
   const vereditoFinal =
     sinal === "SEM ENTRADA"
       ? `SEM ENTRADA no ${input.assetName} — ${motivosSemEntrada[0]} Não forçar operação: dizer "não" também é decisão.`
-      : `${sinal} no ${input.assetName} — nota ${nota}/100 e confiança ${confianca}%. ${estruturaDetail} ${bestBuy && dir > 0 ? `Gatilho: ${bestBuy.name}. ` : bestSell && dir < 0 ? `Gatilho: ${bestSell.name}. ` : ""}Fluxo e estrutura confirmam a mesma direção; respeitar gestão de risco.`;
+      : `${sinal} no ${input.assetName} — nota ${nota}/100 e confiança ${confianca}%. ${estruturaDetail} ${bestBuy && dir > 0 ? `Gatilho: ${bestBuy.name}. ` : bestSell && dir < 0 ? `Gatilho: ${bestSell.name}. ` : ""}${estrategia} Fluxo e estrutura confirmam a mesma direção; respeitar gestão de risco.`;
 
   const report: JarvisReport = {
     ativo: input.assetName,
@@ -1170,6 +1314,8 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     extractionQuality: reading.quality,
     timestamp,
     gatilhos: hits.map((h) => h.name),
+    estrategia,
+    leituraVela,
   };
 
   return { report, reading };
@@ -1211,5 +1357,7 @@ function emptyReport(
     extractionQuality,
     timestamp,
     gatilhos: [],
+    estrategia: "—",
+    leituraVela: "—",
   };
 }
