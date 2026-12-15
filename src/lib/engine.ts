@@ -1275,7 +1275,23 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
       lastRoles.push(`${role}${side}${k === m - 1 ? " (atual)" : ""}`);
     }
   }
-  const leituraVela = `Leitura vela a vela: ${lastRoles.join(" → ")}.`;
+  // estrutura da janela (subida/descida/lateralização/reversão) + a vela de
+  // comando "lá atrás" (material 3: sempre há uma vela de comando deflagrando)
+  let comandoAtras = -1;
+  {
+    const from2 = Math.max(1, m - 12);
+    for (let k = from2; k < m; k++) {
+      if (win[k].body > 1.25 * atrVal && win[k].wickUp + win[k].wickDown < 0.8 * win[k].body) comandoAtras = m - 1 - k;
+    }
+  }
+  const reversalHit = hits.find((h) => /reversão|martelo|estrela|rejeição|2BR|turtle|spring|upthrust|acúmulo|distribuição/.test(h.name));
+  const structLabel =
+    (trendUp ? "subida (tendência de alta)" : trendDown ? "descida (tendência de baixa)" : accumulated ? "acumulação (sem direção)" : "lateralização (range)") +
+    (reversalHit && Math.sign(reversalHit.dir) !== Math.sign(flowDir)
+      ? " — possível reversão em formação (padrão contra o fluxo impresso)"
+      : "");
+  const comandoNote = comandoAtras >= 0 ? ` Vela de comando há ${comandoAtras} vela(s) — o ponto de origem do movimento.` : "";
+  const leituraVela = `Estrutura da janela: ${structLabel}. Leitura vela a vela: ${lastRoles.join(" → ")}.${comandoNote}`;
 
   const famOf = (n: string): string => {
     if (/varredura|turtle|spring|upthrust/.test(n)) return "falha de rompimento (varredura de liquidez)";
