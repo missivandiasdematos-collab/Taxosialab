@@ -78,6 +78,43 @@ export function deriveAutoRules(journal: JournalEntry[]): LearningRule[] {
 }
 
 /** Junta regras automáticas recalculadas com as regras manuais (sem duplicar auto). */
+/** família de estratégia de um gatilho (mesma taxonomia do motor) */
+export function strategyFamily(name: string): string {
+  if (/varredura|turtle|spring|upthrust/.test(name)) return "falha de rompimento";
+  if (/martelo|estrela|rejeição de|corpo com corpo|pin bar/.test(name)) return "rejeição em zona";
+  if (/engolimento|outside/.test(name)) return "absorção (engolimento)";
+  if (/corvos|soldados|harami|continuação|entrega futura|retração à média|inside|acúmulo|momento|comando/.test(name))
+    return "continuação com o fluxo";
+  if (/fechamento na borda|RSI|estacado|3 pra 1|descanso/.test(name)) return "reversão à média (range)";
+  if (/W \(|M \(|3º toque/.test(name)) return "zonas e estrutura (toques)";
+  return "price action combinado";
+}
+
+/** estatística por família de estratégia a partir do diário WIN/LOSS */
+export interface StrategyStat {
+  family: string;
+  n: number;
+  wins: number;
+  winRate: number;
+}
+
+export function deriveStrategyStats(journal: JournalEntry[]): StrategyStat[] {
+  const map = new Map<string, { n: number; wins: number }>();
+  for (const e of journal) {
+    const fams = new Set((e.gatilhos ?? []).map(strategyFamily));
+    if (fams.size === 0) continue;
+    for (const fam of fams) {
+      const cur = map.get(fam) ?? { n: 0, wins: 0 };
+      cur.n += 1;
+      if (e.outcome === "WIN") cur.wins += 1;
+      map.set(fam, cur);
+    }
+  }
+  return [...map.entries()]
+    .map(([family, s]) => ({ family, n: s.n, wins: s.wins, winRate: s.n ? s.wins / s.n : 0 }))
+    .sort((a, b) => b.n - a.n);
+}
+
 export function mergeAutoRules(manual: LearningRule[], journal: JournalEntry[]): LearningRule[] {
   return [...deriveAutoRules(journal), ...manual.filter((r) => !r.id.startsWith("auto-"))];
 }

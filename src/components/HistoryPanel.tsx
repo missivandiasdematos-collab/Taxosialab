@@ -2,6 +2,7 @@ import { BookOpen, History, ScrollText, Trash2 } from "lucide-react";
 import type { AnalysisRecord } from "../lib/analysis";
 import type { JournalEntry, LearningRule } from "../lib/engine";
 import { formatHistoryTime } from "../lib/time";
+import { deriveStrategyStats } from "../lib/learning";
 
 interface HistoryPanelProps {
   items: AnalysisRecord[];
@@ -71,6 +72,7 @@ interface EvolutionPanelProps {
 }
 
 export function EvolutionPanel({ entries, rules, onClear }: EvolutionPanelProps) {
+  const famStats = deriveStrategyStats(entries).filter((s) => s.n >= 2);
   return (
     <section className="side-card">
       <div className="hist-head">
@@ -104,6 +106,20 @@ export function EvolutionPanel({ entries, rules, onClear }: EvolutionPanelProps)
                   {e.note ? ` — ${e.note.slice(0, 48)}${e.note.length > 48 ? "…" : ""}` : ""}
                 </span>
               </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {famStats.length > 0 && (
+        <div className="note-block note-strategy" style={{ marginTop: 10 }}>
+          <div className="note-title">ESTRATÉGIAS NO SEU HISTÓRICO</div>
+          {famStats.map((s) => (
+            <div key={s.family} className="strategy-stat-row">
+              <span>{s.family}</span>
+              <span className="strategy-stat-num">
+                {s.wins}/{s.n} · {Math.round(s.winRate * 100)}%
+              </span>
             </div>
           ))}
         </div>
