@@ -750,3 +750,43 @@ VAcc de Scott Cong) e implementação:
   entrada (regra do usuário: "tendência forte não é entrada automática") —
   fixtures de reversão devem ter tendência fraca/mista; harami é recusado por
   parede de S/R de 2+ toques ("não pegar travado em S/R").
+
+
+## Rodada 10 — Clareza escancarada + catálogo ampliado + 60 mil testes (2026-12-12)
+
+Pedido: "só de bater o olho num gráfico ele vê escancaradamente qual é a
+melhor estratégia", "a confiança que ele tem NESSA estratégia", "se não houver
+estratégia clara, dizer que não é bom operar", "mais de 20.000 testes com
+gráfico", "colocar mais estratégias", "design melhor de tudo".
+
+- **Motor de clareza** (`clarityOf`): cada estratégia ganha um % de clareza de
+  quanto ela "fala" neste gráfico = peso estatístico da família + concordância
+  de fluxo + concordância de zona + confluências − conflito com padrão oposto.
+  A clareza NÃO muda a decisão (sinal/nota intocados). A estratégia mais clara
+  é escolhida DO LADO que será executado.
+- **Faixa de execução rápida** (design): sinal grande + 🎯 estratégia mais
+  clara + barra de clareza % + família + COMO APLICAR (stop/alvo/invalidação
+  por família) — o usuário executa em segundos.
+- **Recusa honesta clara**: "Sem estratégia clara (maior clareza X%) — o
+  gráfico está mostrando que NÃO é bom operar agora".
+- **Catálogo ampliado (+8 estratégias reais)**: linha perfurante (piercing),
+  nuvem negra (dark cloud), três métodos de alta/baixa, Bandas de Bollinger
+  (reversão à banda + rompimento após squeeze), Estocástico cruzando
+  sobrevenda/sobrecompra, MACD (histograma virando + divergência topo/fundo),
+  cruzamento de EMA9×EMA21. Todas calculadas dos próprios candles.
+- **Bateria de reconhecimento** (`scripts/ident.test.mjs`): 16 famílias com o
+  padrão PLANTADO e jitter aleatório — 800 gráficos, **95% de identificação**
+  (squeeze 100%, divergência MACD 100%, turtle soup 100%, estocástico 96%…).
+- **60.840 testes com gráficos**: 3 sementes × 20.000 cenários + 800 de
+  reconhecimento + 40 do harness. Resultado: 65% sinais · 75–76% H5 · 81–82%
+  H10 · 0,69–0,71 ATR por sinal.
+- **ACHADO HONESTO (armadilhas)**: o cenário "trap" do backtest reverte o
+  futuro sem NENHUM sinal visível na janela (estatisticamente igual a uma
+  tendência) — leitor nenhum de gráfico prevê o imprevisível; 0% de acerto
+  nesses cenários é limite honesto, não defeito. As armadilhas VISÍVEIS
+  (varredura/falso rompimento) já são defendidas: viram turtle soup (fade).
+  NÃO foi criado detector falso de armadilha.
+- **Aprendizado do reconhecimento**: construtores sintéticos precisam casar
+  com a regra literal do motor (última vela = o padrão; corpo > 1,5× no
+  engolimento; varredura = mínimo de 12 velas; "espaço até a região" na
+  entrega futura; largura de banda ANTES do rompimento no squeeze).
