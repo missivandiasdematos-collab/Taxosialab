@@ -142,6 +142,14 @@ export function VerdictCard({ record, feedbackDone, onFeedback }: VerdictCardPro
   const r: JarvisReport | null = record.report;
   if (!r) return null;
 
+  // faixa de execução rápida: sinal + estratégia mais clara + clareza %
+  const clarityMatch = /clareza:? (\d+)%/.exec(r.estrategia);
+  const clarity = clarityMatch ? Number(clarityMatch[1]) : 0;
+  const stratMatch = /estratégia mais clara: "([^"]+)"/.exec(r.estrategia);
+  const strategyName = stratMatch ? stratMatch[1] : null;
+  const famMatch = /\(([^)]+)\) — clareza/.exec(r.estrategia);
+  const strategyFam = famMatch ? famMatch[1] : null;
+
   const rows: Array<{ label: string; value: string; sub?: string }> = [
     { label: "ATIVO", value: r.ativo },
     { label: "SINAL", value: r.sinal },
@@ -176,6 +184,28 @@ export function VerdictCard({ record, feedbackDone, onFeedback }: VerdictCardPro
             {sinalIcon(r.sinal)}
             {r.sinal}
           </span>
+        </div>
+      </div>
+
+      {/* execução em segundos: o essencial em uma faixa só */}
+      <div className={`signal-hero ${r.sinal === "SEM ENTRADA" ? "hero-wait" : r.sinal === "COMPRA" ? "hero-buy" : "hero-sell"}`}>
+        <div className="hero-signal">
+          <span className="hero-action">{r.sinal === "SEM ENTRADA" ? "AGUARDAR" : r.sinal}</span>
+          <span className="hero-asset">{r.ativo}</span>
+        </div>
+        <div className="hero-strategy">
+          {strategyName ? (
+            <>
+              <span className="hero-strat-name">🎯 {strategyName}</span>
+              {strategyFam && <span className="hero-strat-fam">{strategyFam}</span>}
+              <div className="clarity-bar" title={`Clareza ${clarity}% nesta estratégia`}>
+                <div className="clarity-fill" style={{ width: `${clarity}%` }} />
+                <span className="clarity-label">clareza {clarity}%</span>
+              </div>
+            </>
+          ) : (
+            <span className="hero-strat-name">🚫 Sem estratégia clara — o gráfico mostra que não é bom operar</span>
+          )}
         </div>
       </div>
 
