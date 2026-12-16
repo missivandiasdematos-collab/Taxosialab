@@ -28,11 +28,14 @@ function makeChart({
   crosshair = false, // mira horizontal+vertical com tags de preço/tempo (print real)
   tooltip = false, // caixa flutuante de dados cobrindo parte do gráfico
   watermark = false, // marca d'água grande atrás das velas
+  watermarkScale = 1, // escala da marca d'água
   bordered = false, // corpos de vela com contorno mais escuro (brokers reais)
   gradient = false, // fundo com varredura de luminância (TradingView)
   browserChrome = false, // aba + barra de endereço do navegador no topo (print real)
   lowContrast = false, // velas apagadas (baixo contraste com o fundo)
   aliased = false, // bordas suavizadas/anti-aliasing (pixels mesclados)
+  sideBars = false, // print de celular: barras laterais (modo retratado)
+  gridHeavy = false, // grid intenso do gráfico
 }) {
   const data = new Uint8ClampedArray(W * H * 4);
   const bg = theme === "dark" ? [19, 23, 34] : [255, 255, 255];
@@ -66,6 +69,17 @@ function makeChart({
     }
   }
 
+  if (sideBars) {
+    const bar = theme === "dark" ? [18, 20, 28] : [222, 224, 230];
+    rect(0, 0, 78, H - 1, bar);
+    rect(W - 79, 0, W - 1, H - 1, bar);
+  }
+  if (gridHeavy) {
+    const gl = theme === "dark" ? [34, 38, 52] : [232, 234, 240];
+    for (let gx = 20; gx < W; gx += 50) rect(gx, 0, gx, H - 1, gl);
+    for (let gy = 20; gy < H; gy += 50) rect(0, gy, W - 1, gy, gl);
+  }
+
   if (browserChrome) {
     const chrome = theme === "dark" ? [32, 36, 48] : [228, 230, 236];
     const tab = theme === "dark" ? [44, 50, 66] : [245, 246, 250];
@@ -89,7 +103,9 @@ function makeChart({
 
   if (watermark) {
     const wm = theme === "dark" ? [30, 36, 52] : [238, 240, 245];
-    for (const [bx, by, bw, bh] of [[W * 0.18, H * 0.30, 190, 44], [W * 0.42, H * 0.52, 150, 36], [W * 0.62, H * 0.20, 120, 30]]) {
+    for (const [bx, by, bw0, bh0] of [[W * 0.18, H * 0.30, 190, 44], [W * 0.42, H * 0.52, 150, 36], [W * 0.62, H * 0.20, 120, 30]]) {
+      const bw = bw0 * watermarkScale;
+      const bh = bh0 * watermarkScale;
       for (let y = Math.round(by); y < Math.round(by + bh); y += 10) rect(Math.round(bx), y, Math.round(bx + bw), y + 5, wm);
     }
   }
@@ -403,6 +419,11 @@ const scenarios = [
   ["tema roxo (IQ Option)", { candles: seq(30, "up", 173), bull: [168, 85, 247], bear: [244, 114, 182] }, { minRatio: 0.65, maxExtra: 10, dirMin: 0.85, rhoMin: 0.6 }],
   ["6 velas (mínimo absoluto do leitor)", { candles: seq(6, "lat", 179), bull: [38, 166, 154], bear: [239, 83, 80] }, { minRatio: 0.8, maxExtra: 3, dirMin: 0.85, rhoMin: 0.6 }],
   ["navegador + crosshair + gradiente (tudo)", { candles: seq(34, "up", 181), bull: [38, 166, 154], bear: [239, 83, 80], browserChrome: true, crosshair: true, gradient: true, aliased: true }, { minRatio: 0.55, maxExtra: 14, dirMin: 0.8, rhoMin: 0.55 }],
+  // — terceira leva (Rodada 10: mais gráficos ainda) —
+  ["celular retratado (barras laterais)", { candles: seq(26, "up", 191), bull: [38, 166, 154], bear: [239, 83, 80], sideBars: true }, { minRatio: 0.6, maxExtra: 10, dirMin: 0.85, rhoMin: 0.6 }],
+  ["grid intenso do gráfico", { candles: seq(30, "down", 193), bull: [46, 204, 113], bear: [231, 76, 60], gridHeavy: true }, { minRatio: 0.6, maxExtra: 10, dirMin: 0.85, rhoMin: 0.6 }],
+  ["marca d'água gigante no centro", { candles: seq(28, "lat", 197), bull: [38, 166, 154], bear: [239, 83, 80], watermark: true, watermarkScale: 2.2 }, { minRatio: 0.55, maxExtra: 12, dirMin: 0.8, rhoMin: 0.55 }],
+  ["caos completo (celular + grid + marca + gradiente)", { candles: seq(32, "up", 199), bull: [168, 85, 247], bear: [244, 114, 182], sideBars: true, gridHeavy: true, watermark: true, gradient: true, aliased: true, lowContrast: true }, { minRatio: 0.5, maxExtra: 14, dirMin: 0.75, rhoMin: 0.5 }],
 ];
 
 const readings = {};
