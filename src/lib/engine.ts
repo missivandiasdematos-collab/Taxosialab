@@ -1312,12 +1312,54 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     if (/W \(|M \(|3º toque/.test(n)) return "zonas e estrutura (toques)";
     return "price action combinado";
   };
-  const bestOverall =
-    bestBuy && bestSell ? (bestBuy.weight >= bestSell.weight ? bestBuy : bestSell) : (bestBuy ?? bestSell);
+  /* ===== CLAREZA DA ESTRATÉGIA — o quanto cada estratégia "fala" neste
+     gráfico. A clareza NÃO muda a decisão (sinal/nota intocados); ela mede o
+     quanto o desenho da estratégia está nítido aqui: peso estatístico da
+     família + concordância de fluxo + concordância de zona + confluências −
+     conflito com padrão oposto. Sem qualidade de imagem (regra: nunca pesar). */
+  const clarityOf = (h: { name: string; dir: number; weight: number }): number => {
+    let c = 22 + Math.min(26, (h.weight / 26) * 26);
+    if (flowDir !== 0 && Math.sign(h.dir) === flowDir) c += 18;
+    else if (flowDir === 0) c += 8;
+    else c -= 12;
+    if ((h.dir > 0 && (atSup || inBottomThird)) || (h.dir < 0 && (atRes || inTopThird))) c += 12;
+    const sameDir = hits.filter((x) => x.dir === h.dir).length;
+    c += Math.min(12, sameDir * 4);
+    if (hits.some((x) => x.dir !== h.dir && x.weight >= 12)) c -= 18;
+    return Math.round(clamp(c, 5, 99));
+  };
+
+  // a melhor estratégia é a mais clara DO LADO que será executado (COMPRA →
+  // gatilhos de compra…); sem sinal, olha todos
+  const sideHits =
+    sinal === "COMPRA" ? hits.filter((h) => h.dir > 0) : sinal === "VENDA" ? hits.filter((h) => h.dir < 0) : hits;
+  const bestOverall = sideHits.length
+    ? sideHits.reduce((a2, b2) => (clarityOf(b2) >= clarityOf(a2) ? b2 : a2))
+    : undefined;
+  const bestClarity = bestOverall ? clarityOf(bestOverall) : 0;
+
+  const aplicacaoDe = (fam: string): string => {
+    if (fam.startsWith("falha de rompimento"))
+      return "entrada imediata contra a varredura, stop além do extremo furado, alvo no lado oposto do range; invalida se fechar além do extremo.";
+    if (fam.startsWith("reversão por rejeição"))
+      return "entrada a favor do fechamento da rejeição, stop além do pavio rejeitado, alvo no próximo topo/fundo; invalida se o corpo fechar além do pavio.";
+    if (fam.startsWith("absorção"))
+      return "entrada no fechamento do engolimento, stop além do corpo engolido, continuação esperada no sentido da absorção.";
+    if (fam.startsWith("continuação"))
+      return "entrada a favor do fluxo no fechamento atual, stop além da vela de comando, alvo por extensão do movimento.";
+    if (fam.startsWith("reversão à média"))
+      return "entrada na borda do range com o gatilho de volta à média, stop além da borda, alvo na média/lado oposto do range.";
+    if (fam.startsWith("zonas e estrutura"))
+      return "entrada no reteste da zona com gatilho, stop além da zona, alvo na extremidade do canal.";
+    return "entrada na direção do confluente dominante, stop além do extremo do gatilho.";
+  };
+
   const estrategia =
     sinal !== "SEM ENTRADA" && bestOverall
-      ? `Estratégia: ${famOf(bestOverall.name)} — gatilho principal "${bestOverall.name}"${hits.length > 1 ? `, com ${hits.length - 1} confluência(s)` : ""}.`
-      : "Estratégia: nenhuma qualificada — aguardando a tríade (tendência + região + padrão).";
+      ? `⚡ ${sinal} — estratégia mais clara: "${bestOverall.name}" (${famOf(bestOverall.name)}) — clareza ${bestClarity}% nesta estratégia${hits.length > 1 ? `, com ${hits.length - 1} confluência(s)` : ""}. Como aplicar: ${aplicacaoDe(famOf(bestOverall.name))}`
+      : hits.length
+        ? `Sem estratégia clara para operar (maior clareza: ${bestClarity}% em "${bestOverall?.name ?? hits[0].name}") — os padrões presentes não se destacam o suficiente. O gráfico está mostrando que NÃO é bom operar agora.`
+        : "Nenhum padrão estratégico identificado neste gráfico — o gráfico está mostrando que NÃO é bom operar agora.";
 
   const vereditoFinal =
     sinal === "SEM ENTRADA"
