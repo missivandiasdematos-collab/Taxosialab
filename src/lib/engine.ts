@@ -822,7 +822,9 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     const mid = seg.reduce((a2, b2) => a2 + b2, 0) / seg.length;
     return Math.sqrt(seg.reduce((a2, b2) => a2 + (b2 - mid) ** 2, 0) / seg.length);
   };
-  const squeeze = sigmaAt(Math.max(6, closes.length - 5)) > 0 && bbSigma < 0.7 * sigmaAt(Math.max(6, closes.length - 5));
+  const sigmaRecent = sigmaAt(Math.max(6, closes.length - 1));
+  const sigmaOld = sigmaAt(Math.max(6, closes.length - 11));
+  const squeeze = sigmaOld > 0 && sigmaRecent < 0.72 * sigmaOld;
 
   // Estocástico %K(14) e %D (média do %K de 3 velas atrás)
   let stochK = 50;
