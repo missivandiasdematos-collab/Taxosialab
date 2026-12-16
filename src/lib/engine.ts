@@ -803,6 +803,145 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   if (flowDir < 0 && hadBreakCandle && touchedEma5 && lastC.c < lastC.o && !atSup)
     hits.push({ name: "retração à média 5 (gatilho EMA5)", dir: -1, weight: 14, note: "após a vela de força, o preço voltou a tocar a EMA 5 — gatilho de retração do material vela a vela" });
 
+  /* ===== CATÁLOGO AMPLIADO — padrões clássicos + indicadores reais =====
+     (linha perfurante, nuvem negra, três métodos, Bollinger, Estocástico,
+     MACD e cruzamento de médias — todos calculados dos próprios candles) */
+
+  // Bandas de Bollinger (20, 2σ) e squeeze (compressão de volatilidade)
+  let bbMid = 0;
+  let bbSigma = 0;
+  {
+    const nBb = Math.min(20, closes.length);
+    const seg = closes.slice(-nBb);
+    bbMid = seg.reduce((a2, b2) => a2 + b2, 0) / nBb;
+    bbSigma = Math.sqrt(seg.reduce((a2, b2) => a2 + (b2 - bbMid) ** 2, 0) / nBb);
+  }
+  const bbPos = bbSigma > 0 ? (lastC.c - bbMid) / (2 * bbSigma) : 0;
+  const sigmaAt = (end: number) => {
+    const seg = closes.slice(Math.max(0, end - 20), end);
+    const mid = seg.reduce((a2, b2) => a2 + b2, 0) / seg.length;
+    return Math.sqrt(seg.reduce((a2, b2) => a2 + (b2 - mid) ** 2, 0) / seg.length);
+  };
+  const squeeze = sigmaAt(Math.max(6, closes.length - 5)) > 0 && bbSigma < 0.7 * sigmaAt(Math.max(6, closes.length - 5));
+
+  // Estocástico %K(14) e %D (média do %K de 3 velas atrás)
+  let stochK = 50;
+  let stochD = 50;
+  {
+    const nS = Math.min(14, win.length);
+    const seg = win.slice(-nS);
+    const hhS = Math.max(...seg.map((c) => c.h));
+    const llS = Math.min(...seg.map((c) => c.l));
+    stochK = hhS > llS ? ((lastC.c - llS) / (hhS - llS)) * 100 : 50;
+    const segD = win.slice(-Math.min(14, win.length - 3), -3);
+    if (segD.length) {
+      const hhD = Math.max(...segD.map((c) => c.h));
+      const llD = Math.min(...segD.map((c) => c.l));
+      const cD = win[win.length - 4]?.c ?? lastC.c;
+      stochD = hhD > llD ? ((cD - llD) / (hhD - llD)) * 100 : 50;
+    }
+  }
+
+  // séries de MACD (12,26,9) e EMA9/21 para cruzamentos e divergências
+  const emaSeriesLocal = (arr: number[], period: number): number[] => {
+    const k = 2 / (period + 1);
+    const out: number[] = [];
+    let prev = arr[0];
+    for (const v of arr) {
+      prev = prev + (v - prev) * k;
+      out.push(prev);
+    }
+    return out;
+  };
+  const e12 = emaSeriesLocal(closes, 12);
+  const e26 = emaSeriesLocal(closes, 26);
+  const macdLine = closes.map((_, i) => e12[i] - e26[i]);
+  const macdSignal = emaSeriesLocal(macdLine, 9);
+  const macdHist = macdLine.map((v, i) => v - macdSignal[i]);
+  const e9s = emaSeriesLocal(closes, 9);
+  const e21s = emaSeriesLocal(closes, 21);
+  const emaDiffNow = e9s[e9s.length - 1] - e21s[e21s.length - 1];
+  const emaDiffBack = e9s[e9s.length - 3] - e21s[e21s.length - 3];
+
+  // 1. Cruzamento de EMA9/EMA21 (cruzamento de médias — clássico de binárias)
+  if (Math.sign(emaDiffNow) !== Math.sign(emaDiffBack) && Math.abs(emaDiffNow) > 0.02 * atrVal) {
+    const dirCross = emaDiffNow > 0 ? 1 : -1;
+    if (flowDir === 0 || Math.sign(flowDir) === dirCross)
+      hits.push({ name: `cruzamento de médias (EMA9×EMA21) de ${dirCross > 0 ? "alta" : "baixa"}`, dir: dirCross, weight: 12, note: "as médias se cruzaram na direção do fluxo — gatilho clássico de continuação/reversão" });
+  }
+
+  // 2. MACD: histograma virando a favor (momento muda de sinal com o fluxo)
+  if (
+    flowDir !== 0 &&
+    Math.sign(macdHist[macdHist.length - 1]) !== Math.sign(macdHist[macdHist.length - 2]) &&
+    Math.sign(macdHist[macdHist.length - 1]) === Math.sign(flowDir)
+  )
+    hits.push({ name: `MACD: histograma virando de ${flowDir > 0 ? "alta" : "baixa"}`, dir: flowDir > 0 ? 1 : -1, weight: 11, note: "o momento (MACD) mudou de sinal na direção do fluxo — confirmação de momento" });
+
+  // 3. Divergência de MACD (preço novo extremo, momento não acompanha)
+  {
+    const nDiv = Math.min(12, closes.length - 2);
+    const seg = closes.slice(-nDiv);
+    const histSeg = macdHist.slice(-nDiv);
+    const priceUp = lastC.c > Math.max(...seg.slice(0, -1));
+    const priceDn = lastC.c < Math.min(...seg.slice(0, -1));
+    const histUp = macdHist[macdHist.length - 1] > Math.max(...histSeg.slice(0, -1));
+    const histDn = macdHist[macdHist.length - 1] < Math.min(...histSeg.slice(0, -1));
+    if (priceUp && !histUp && (atRes || inTopThird) && flowDir > 0)
+      hits.push({ name: "divergência de MACD (topo)", dir: -1, weight: 13, note: "o preço marcou máximo nova mas o momento não — o movimento enfraquece" });
+    if (priceDn && !histDn && (atSup || inBottomThird) && flowDir < 0)
+      hits.push({ name: "divergência de MACD (fundo)", dir: 1, weight: 13, note: "o preço marcou mínima nova mas o momento não — a queda enfraquece" });
+  }
+
+  // 4. Bandas de Bollinger: reversão à banda + rompimento após squeeze
+  if (bbPos <= -1 && (atSup || inBottomThird) && !lastStrongRed)
+    hits.push({ name: "reversão à banda inferior de Bollinger", dir: 1, weight: 12, note: "fechamento fora da banda inferior + suporte — o preço volta à média das bandas" });
+  if (bbPos >= 1 && (atRes || inTopThird) && !lastStrongGreen)
+    hits.push({ name: "reversão à banda superior de Bollinger", dir: -1, weight: 12, note: "fechamento fora da banda superior + resistência — o preço volta à média das bandas" });
+  if (squeeze && lastC.body > 1.1 * atrVal)
+    hits.push({ name: "rompimento após squeeze de Bollinger", dir: lastC.c >= lastC.o ? 1 : -1, weight: 13, note: "volatilidade comprimida resolve com vela de força — expansão de momento" });
+
+  // 5. Estocástico: cruzamento nas extremidades
+  if (stochK <= 22 && stochK > stochD && (atSup || inBottomThird) && !lastStrongRed)
+    hits.push({ name: "estocástico cruzando da sobrevenda", dir: 1, weight: 11, note: "%K cruza o %D na sobrevenda com suporte — reversão à média clássica" });
+  if (stochK >= 78 && stochK < stochD && (atRes || inTopThird) && !lastStrongGreen)
+    hits.push({ name: "estocástico cruzando da sobrecompra", dir: -1, weight: 11, note: "%K cruza o %D na sobrecompra com resistência — reversão à média clássica" });
+
+  // 6. Linha perfurante (piercing) / nuvem negra (dark cloud) — reversões de
+  //    duas velas com abertura além do extremo e fechamento além do meio do corpo
+  {
+    const midPrev = prev ? (prev.o + prev.c) / 2 : 0;
+    const piercing =
+      prev && prev.c < prev.o && lastC.c > lastC.o && lastC.o < prev.l && lastC.c > midPrev && lastC.c < prev.o;
+    const darkCloud =
+      prev && prev.c > prev.o && lastC.c < lastC.o && lastC.o > prev.h && lastC.c < midPrev && lastC.c > prev.o;
+    if (piercing && (atSup || priorDecline))
+      hits.push({ name: "linha perfurante (piercing)", dir: 1, weight: 15, note: "abre abaixo do fundo e fecha acima do meio da vela vermelha — absorção clássica de baixa" });
+    if (darkCloud && (atRes || priorRise))
+      hits.push({ name: "nuvem negra (dark cloud)", dir: -1, weight: 15, note: "abre acima do topo e fecha abaixo do meio da vela verde — absorção clássica de alta" });
+  }
+
+  // 7. Três métodos (rising/falling three methods) — continuação com pausa
+  {
+    const a1 = win[m - 4];
+    const b1 = win[m - 3];
+    const c1 = win[m - 2];
+    if (a1 && b1 && c1) {
+      const strong1 = a1.body >= 1.1 * atrVal && a1.c > a1.o;
+      const pauses =
+        b1.c < b1.o && c1.c < c1.o && b1.h <= a1.h && b1.l >= a1.o && c1.h <= a1.h && c1.l >= a1.o && b1.body < 0.6 * a1.body && c1.body < 0.6 * a1.body;
+      const strong2 = lastC.c > lastC.o && lastC.body >= 1.1 * atrVal && lastC.c > a1.h;
+      if (strong1 && pauses && strong2 && flowDir >= 0)
+        hits.push({ name: "três métodos de alta (continuação)", dir: 1, weight: 16, note: "vela de força + pausa dentro do corpo + rompimento — continuação clássica japonesa" });
+      const strong1d = a1.body >= 1.1 * atrVal && a1.c < a1.o;
+      const pausesd =
+        b1.c > b1.o && c1.c > c1.o && b1.h <= a1.o && b1.l >= a1.c && c1.h <= a1.o && c1.l >= a1.c && b1.body < 0.6 * a1.body && c1.body < 0.6 * a1.body;
+      const strong2d = lastC.c < lastC.o && lastC.body >= 1.1 * atrVal && lastC.c < a1.l;
+      if (strong1d && pausesd && strong2d && flowDir <= 0)
+        hits.push({ name: "três métodos de baixa (continuação)", dir: -1, weight: 16, note: "vela de força + pausa dentro do corpo + rompimento — continuação clássica japonesa" });
+    }
+  }
+
   /* ===== SEQUÊNCIAS — Wyckoff (acúmulo/spring) + material 3 (momento) ===== */
 
   // SAÍDA DE ACÚMULO APÓS CLÍMAX: vela esticada com rejeição (clímax) seguida
