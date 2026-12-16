@@ -23,7 +23,7 @@ function mulberry32(a) {
   };
 }
 
-const N = 1000;
+const N = Number(process.env.SCENARIOS || 1000);
 const H5 = 5;
 const H10 = 10;
 
@@ -169,14 +169,14 @@ function atrOf(candles) {
 
 /* ---------------- execução ---------------- */
 const REGIMES = [
-  ["trend_up", 180],
-  ["trend_down", 180],
-  ["range", 180],
-  ["pullback_up", 120],
-  ["pullback_down", 120],
-  ["reversal_v", 90],
-  ["trap", 80],
-  ["breakout", 50],
+  ["trend_up", Math.round((180 * N) / 1000)],
+  ["trend_down", Math.round((180 * N) / 1000)],
+  ["range", Math.round((180 * N) / 1000)],
+  ["pullback_up", Math.round((120 * N) / 1000)],
+  ["pullback_down", Math.round((120 * N) / 1000)],
+  ["reversal_v", Math.round((90 * N) / 1000)],
+  ["trap", Math.round((80 * N) / 1000)],
+  ["breakout", Math.round((50 * N) / 1000)],
 ];
 
 const rows = [];
@@ -222,8 +222,8 @@ const wins = signals.filter(dirOk).length;
 const wins10 = signals.filter(dirOk10).length;
 const edge = signals.reduce((a, r) => a + (r.sinal === "COMPRA" ? r.f5 : -r.f5), 0) / Math.max(1, signals.length);
 
-console.log("=== BACKTEST — 1000 cenários (motor real, desfecho real à frente) ===");
-console.log(`sinais: ${signals.length}/1000 (${q(signals.length / 1000)}) · SEM ENTRADA: ${sem.length}`);
+console.log(`=== BACKTEST — ${N} cenários (motor real, desfecho real à frente) ===`);
+console.log(`sinais: ${signals.length}/${N} (${q(signals.length / N)}) · SEM ENTRADA: ${sem.length}`);
 if (process.env.DIAG) {
   const byMotivo = {};
   for (const r of sem) {
