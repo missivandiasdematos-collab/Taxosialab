@@ -189,7 +189,7 @@ export function extractCandlesFromImageData(px: ImageDataLike): ChartReading {
   }
 
   const candles = best;
-  if (candles.length < 6) {
+  if (candles.length < 5) {
     return {
       ok: false,
       reason:
@@ -591,7 +591,10 @@ function candlesFromInk(
       // ombros do corpo mesmo quando é curto (corpo alto + pavio de 1,2×).
       // run ≥8px: glifos de texto da interface (4-6px) não viram picos e não
       // fatiam blocos de texto em falsas velas.
-      if (v > l && v > r && v >= Math.min(l, r) + 2 && v >= 8) {
+      // margem relaxada para runs altos: micro-velas (zoom mínimo) têm wick
+      // de 1px além do corpo — o pico vale assim mesmo quando o corpo está
+      // encostado e o vão tem 1 coluna
+      if (v > l && v > r && (v >= Math.min(l, r) + 2 || v >= 12) && v >= 8) {
         if (flankHasMass(x0 + i, -1) && flankHasMass(x0 + i, 1)) peaks.push(x0 + i);
       }
     }
@@ -610,7 +613,7 @@ function candlesFromInk(
       // emenda de vela — inclusive quando o vale é uma coluna vazia (vão de
       // 1px). Interiores de vela vazada não chegam aqui: suas bordas isoladas
       // não viram pico (sem massa dos dois lados).
-      if (bestX >= 0 && bestV <= 0.9 * minPeak) cuts.push(bestX);
+      if (bestX >= 0 && bestV < minPeak) cuts.push(bestX);
     }
     cuts.push(x1 + 1);
     cuts.sort((a, b) => a - b);
@@ -813,7 +816,7 @@ function candlesFromInk(
 /* Cadência: mantém só clusters na grade regular de velas (remove
    pílulas/badges fora de cadência). */
 function pruneNoise(candles: Candle[]): Candle[] {
-  if (candles.length < 6) return candles;
+  if (candles.length < 5) return candles;
   const xs = candles.map((c) => c.x);
   const gaps: number[] = [];
   for (let i = 1; i < xs.length; i++) gaps.push(xs[i] - xs[i - 1]);
@@ -903,8 +906,13 @@ function assignDirections(candles: Candle[]): number {
       for (const p of pts) p.bullish = (p._fd ?? 1) <= midFd; // vazada = alta
       return 0.6;
     }
-    for (const c of candles) c.bullish = true;
-    return 0.15;
+    // monocromático sem luminância/preenchimento: usa a MESMA convenção do
+    // caso de 2 classes (quente = baixa, fria = alta). Um gráfico todo
+    // vermelho é todo de baixa; todo verde, todo de alta.
+    const medianWarm = q(byWarm, 0.5);
+    const monoBull = warmth(medianWarm) < 0;
+    for (const c of candles) c.bullish = monoBull;
+    return 0.35;
   }
 
   // k-means leve (3 iterações) nas cores dos corpos

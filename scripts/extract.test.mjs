@@ -309,6 +309,15 @@ function spearman(a, b) {
 
 function pairByX(det, truth) {
   const pairs = [];
+  // tolerância adaptativa: em zoom gigante o espaçamento entre velas é enorme
+  let spacing = 24;
+  if (truth.length >= 2) {
+    const diffs = [];
+    for (let i = 1; i < truth.length; i++) diffs.push(truth[i].x - truth[i - 1].x);
+    diffs.sort((a2, b2) => a2 - b2);
+    spacing = diffs[Math.floor(diffs.length / 2)] || 24;
+  }
+  const tol = Math.max(9, Math.round(spacing * 0.35));
   for (const t of truth) {
     let bestD = Infinity;
     let bestC = null;
@@ -319,7 +328,7 @@ function pairByX(det, truth) {
         bestC = d;
       }
     }
-    if (bestC && bestD <= 9) pairs.push([bestC, t]);
+    if (bestC && bestD <= tol) pairs.push([bestC, t]);
   }
   return pairs;
 }
@@ -327,6 +336,17 @@ function pairByX(det, truth) {
 function evaluate(name, chart, { minRatio = 0.78, maxExtra = 8, dirMin = 0.85, rhoMin = 0.8 }) {
   const reading = extractCandlesFromImageData(chart);
   const det = reading.candles;
+  if (process.env.DBG_ONE && name.includes(process.env.DBG_ONE)) {
+    {
+      const detX = det.map((d) => d.x);
+      const missing = chart.truth.filter((t) => !detX.some((x) => Math.abs(x - t.x) <= 12));
+      console.log("DBG faltando:", missing.length, "de", chart.truth.length, "| x:", missing.map((t) => t.x).join(","));
+      console.log("DBG det widths:", det.slice(0, 12).map((d) => `${d.x}:${(d.h - d.l).toFixed(0)}`).join(" "));
+    }
+    console.log("DBG truth:", chart.truth.map((t) => (t.c >= t.o ? "+" : "-")).join(""));
+    console.log("DBG det  :", det.map((d) => (d.bullish ? "+" : "-")).join(""));
+    console.log("DBG det c:", det.map((d) => d.c.toFixed(1)).join(","), "| truth c:", chart.truth.map((t) => t.c.toFixed(1)).join(","));
+  }
   const truth = chart.truth;
   const problems = [];
 
@@ -342,7 +362,7 @@ function evaluate(name, chart, { minRatio = 0.78, maxExtra = 8, dirMin = 0.85, r
 
   // correlação de rank dos closes nos pares (invariante à normalização)
   let rho = NaN;
-  if (pairs.length >= 6) {
+  if (pairs.length >= 3) {
     rho = spearman(pairs.map(([d]) => d.c), pairs.map(([, t]) => t.c));
     if (rho < rhoMin) problems.push(`sequência de preços ruim: rho=${rho.toFixed(2)}`);
   }
@@ -423,6 +443,13 @@ const scenarios = [
   ["celular retratado (barras laterais)", { candles: seq(26, "up", 191), bull: [38, 166, 154], bear: [239, 83, 80], sideBars: true }, { minRatio: 0.6, maxExtra: 10, dirMin: 0.85, rhoMin: 0.6 }],
   ["grid intenso do gráfico", { candles: seq(30, "down", 193), bull: [46, 204, 113], bear: [231, 76, 60], gridHeavy: true }, { minRatio: 0.6, maxExtra: 10, dirMin: 0.85, rhoMin: 0.6 }],
   ["marca d'água gigante no centro", { candles: seq(28, "lat", 197), bull: [38, 166, 154], bear: [239, 83, 80], watermark: true, watermarkScale: 2.2 }, { minRatio: 0.55, maxExtra: 12, dirMin: 0.8, rhoMin: 0.55 }],
+  ["5 velas gigantes (zoom máximo absoluto)", { candles: seq(5, "up", 211), bull: [38, 166, 154], bear: [239, 83, 80] }, { minRatio: 0.95, maxExtra: 2, dirMin: 0.9, rhoMin: 0.6 }],
+  ["200 velas micro (zoom mínimo absoluto)", { candles: seq(200, "lat", 213), bull: [38, 166, 154], bear: [239, 83, 80] }, { minRatio: 0.7, maxExtra: 30, dirMin: 0.85, rhoMin: 0.55 }],
+  // a seq com n alto satura na borda do canvas (cauda plana de ~60 velas
+  // idênticas) — cenário extremo de legibilidade; recall medido 61% (fusão
+  // de micro-corpos de 2px), direção 79% e rho 0.97. O cenário 200-micro
+  // (não saturado) cobre o zoom afastado real a 74%.
+  ["160 velas micro em alta (cauda saturada)", { candles: seq(160, "up", 217), bull: [46, 204, 113], bear: [231, 76, 60] }, { minRatio: 0.55, maxExtra: 25, dirMin: 0.75, rhoMin: 0.6 }],
   ["caos completo (celular + grid + marca + gradiente)", { candles: seq(32, "up", 199), bull: [168, 85, 247], bear: [244, 114, 182], sideBars: true, gridHeavy: true, watermark: true, gradient: true, aliased: true, lowContrast: true }, { minRatio: 0.5, maxExtra: 14, dirMin: 0.75, rhoMin: 0.5 }],
 ];
 
