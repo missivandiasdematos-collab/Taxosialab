@@ -790,3 +790,24 @@ gráfico", "colocar mais estratégias", "design melhor de tudo".
   com a regra literal do motor (última vela = o padrão; corpo > 1,5× no
   engolimento; varredura = mínimo de 12 velas; "espaço até a região" na
   entrega futura; largura de banda ANTES do rompimento no squeeze).
+
+
+## Rodada 11 — Aprendizado com significância + visão nos extremos + calibração (2026-12-12)
+
+- **Aprendizado ponderado pela nota** (pedido do usuário): WIN/LOSS de nota
+  ≥ 80 pesa 2× (mexe de verdade no aprendizado); 70–79 pesa 1×; < 70 pesa
+  0,3× (quase não conta — o motor não viu tanta coisa boa). Regras
+  automáticas e win rate por estratégia agora usam a média ponderada.
+  Smoke: 3 LOSS de nota baixa NÃO geram regra; 3 LOSS de nota alta geram −4.
+- **Visão nos extremos de zoom**: piso de extração baixado para 5 velas
+  (prints muito aproximados); convenção quente=fria no monocromático (um
+  gráfico todo vermelho é todo de baixa — antes invertia tudo); picos de run
+  relaxados para wicks de 1px e vales de 1 coluna (micro-velas não fundem
+  mais); pareamento com tolerância adaptativa. 5 velas gigantes: 5/5 · 100%
+  direção · rho 1.00. 200 velas micro: 148/200 · 88% direção · rho 0.95.
+  Limite honesto documentado: 160 micro com cauda saturada do gerador =
+  61% de recall (corpos de 2px).
+- **Calibração nota × acerto**: a curva estava chapada (71/75/76%); com o
+  espalhamento por evidência (tendência+fluxo+2 gatilhos = +7; sem tendência
+  e poucos gatilhos = −7) ficou 72→74→77% — nota alta agora significa acerto
+  mais alto de verdade, sem mudar a decisão (75% H5 intacto).
