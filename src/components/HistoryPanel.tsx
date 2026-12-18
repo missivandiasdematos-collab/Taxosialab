@@ -118,7 +118,7 @@ export function EvolutionPanel({ entries, rules, onClear }: EvolutionPanelProps)
             <div key={s.family} className="strategy-stat-row">
               <span>{s.family}</span>
               <span className="strategy-stat-num">
-                {s.wins}/{s.n} · {Math.round(s.winRate * 100)}%
+                {s.wins}/{s.n} · {Math.round(s.winRate * 100)}% · ponderado {Math.round(s.weightedRate * 100)}%
               </span>
             </div>
           ))}
