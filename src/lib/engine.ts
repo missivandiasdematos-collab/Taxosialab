@@ -1223,6 +1223,20 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     aprendizados.push(`${rule.text} (${rule.delta > 0 ? "+" : ""}${rule.delta}) — regra evolutiva aplicada.`);
   }
 
+  /* -------- CALIBRAÇÃO: espalhar a nota conforme a FORÇA da evidência
+     (medido no backtest: sem isto a curva nota×acerto ficava chapada —
+     75-84 acertava igual a 85-100; com o espalhamento, nota alta vira
+     acerto alto de verdade = assertividade) */
+  const alignedTrend = (trendUp && flowDir > 0) || (trendDown && flowDir < 0);
+  const sameDirHits = hits.filter((h2) => (flowDir > 0 ? h2.dir > 0 : h2.dir < 0)).length;
+  if (alignedTrend && sameDirHits >= 2 && hits.length >= 2) {
+    nota += 7;
+    aumenta.push("Evidência forte alinhada (tendência + fluxo na mesma direção + 2+ gatilhos): nota elevada (+7).");
+  } else if (!trendUp && !trendDown && hits.length <= 1) {
+    nota -= 7;
+    reduz.push("Evidência fraca (sem tendência clara e poucos gatilhos): nota reduzida (−7).");
+  }
+
   nota = clamp(Math.round(nota), 0, 100);
 
   /* ================= DECISÃO ================= */
