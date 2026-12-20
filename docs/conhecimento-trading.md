@@ -811,3 +811,21 @@ gráfico", "colocar mais estratégias", "design melhor de tudo".
   espalhamento por evidência (tendência+fluxo+2 gatilhos = +7; sem tendência
   e poucos gatilhos = −7) ficou 72→74→77% — nota alta agora significa acerto
   mais alto de verdade, sem mudar a decisão (75% H5 intacto).
+
+
+## Rodada 12 — Pesquisa de assertividade: confluência real, participação e R:R (2026-12-12)
+
+Pesquisa (confluência de indicadores, falsa confluência, R:R, participação):
+- **Falsa confluência**: gatilhos do MESMO tipo de evidência (todos derivados
+  do preço) são UMA evidência só; categorias independentes (padrão de vela +
+  estrutura + momentum) multiplicam a probabilidade de verdade. O motor agora
+  classifica cada gatilho em categorias: confluência real = +3, correlata = +2.
+- **Participação (largura ≈ volume)**: pullback com largura contraindo e
+  gatilho com largura voltando = continuação (+3); pullback com participação
+  expandindo = distribuição (−4). A largura em px agora chega ao motor.
+- **R:R mínimo (2:1)**: risco = distância ao fundo/topo recente + buffer;
+  retorno = zona oposta mais próxima (ou 1.6 ATR). R:R ≥ 2 = +3; < 1.2 = −8.
+- **Teto de excelência medido**: sem evidência estrutural forte (tendência+
+  fluxo alinhados + categorias independentes + R:R ≥ 2) a nota não passa de
+  84. RESULTADO: curva nota × acerto H5 = 72% → 76% → **92%** (nota 85+):
+  nota alta agora é elite de verdade, rara e assertiva.
