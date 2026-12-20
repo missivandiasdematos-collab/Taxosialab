@@ -16,6 +16,8 @@ export interface Candle {
   body: number;
   wickUp: number;
   wickDown: number;
+  /** largura da vela em px — proxy de participação (volume) */
+  w?: number;
 }
 
 export interface ChartReading {
@@ -221,6 +223,7 @@ export function extractCandlesFromImageData(px: ImageDataLike): ChartReading {
     body: norm(Math.max(cd.o, cd.c)) - norm(Math.min(cd.o, cd.c)),
     wickUp: norm(cd.h) - norm(Math.max(cd.o, cd.c)),
     wickDown: norm(Math.min(cd.o, cd.c)) - norm(cd.l),
+    w: cd.w,
   }));
 
   return {

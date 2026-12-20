@@ -1223,6 +1223,77 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     aprendizados.push(`${rule.text} (${rule.delta > 0 ? "+" : ""}${rule.delta}) — regra evolutiva aplicada.`);
   }
 
+  /* -------- CONFLUÊNCIA REAL (pesquisa 12): gatilhos do MESMO tipo são
+     UMA evidência só ("falsa confluência" — indicadores correlacionados
+     não são 3 votos); categorias independentes sim multiplicam a
+     probabilidade. Sweet spot pesquisado: 3+ fatores independentes. */
+  const bucketOf = (n2: string): string => {
+    const n = n2.toLowerCase();
+    if (/(exaust|armadilha|pres[a]|gravidade|esgotad|desaceler|diverg[êe]ncia)/.test(n)) return "risco/exaustão";
+    if (/(rsi|macd|estoc[áa]stic|momentum|impulso|m[ée]dia|bollinger|squeeze|elder)/.test(n)) return "momentum";
+    if (/(engolimento|martelo|estrela|doji|soldado|harami|perfurante|nuvem|tr[êe]s |bezerro|gravete|comando|pin)/.test(n)) return "padrão de vela";
+    return "estrutura/preço";
+  };
+  const divHits = hits.filter((h2) => (flowDir > 0 ? h2.dir > 0 : h2.dir < 0));
+  const eBuckets = new Set(divHits.map((h2) => bucketOf(h2.name)));
+  if (divHits.length >= 2 && eBuckets.size >= 2) {
+    nota += 3;
+    aumenta.push(`Confluência real: gatilhos de categorias independentes (${[...eBuckets].join(" + ")}) — evidências não-correlacionadas valem mais (+3).`);
+  } else if (divHits.length >= 2) {
+    nota += 2;
+    aumenta.push("Confluência correlacionada: os gatilhos vêm da mesma categoria de evidência — contam menos que categorias independentes (+2).");
+  }
+
+  /* -------- PARTICIPAÇÃO (largura ≈ volume) no gatilho
+     Pesquisa: pullback com participação CONTRAINDO e gatilho com volume
+     voltando = continuação forte; pullback com volume expandindo =
+     distribuição (risco). */
+  {
+    const wArr = win.map((c2) => c2.w ?? 0).filter((v2) => v2 > 0);
+    const wLast = lastC.w ?? 0;
+    if (wArr.length >= 6 && wLast > 0 && flowDir !== 0 && (atSup || atRes || nearZone || pullbackShallow)) {
+      const prev = wArr.slice(-6, -1);
+      const wMed = prev.reduce((a2, b2) => a2 + b2, 0) / prev.length;
+      const early = wArr.slice(-6, -3).reduce((a2, b2) => a2 + b2, 0) / 3;
+      const late = wArr.slice(-4, -1).reduce((a2, b2) => a2 + b2, 0) / 3;
+      const contracting = late < early * 0.95;
+      if (contracting && wLast >= 1.15 * wMed) {
+        nota += 3;
+        aumenta.push("WIN · Participação confirmando o gatilho — largura das velas contraiu no pullback e voltou a expandir na entrada (+3).");
+      } else if (late > early * 1.12 && wLast <= 0.92 * wMed) {
+        nota -= 4;
+        reduz.push("LOSS · Pullback com participação expandindo (possível distribuição) e gatilho fraco em volume (−4).");
+      }
+    }
+  }
+
+  /* -------- ECONOMIA DO TRADE (R:R) — pesquisa: operar só com R:R ≥ 2:1 */
+  let rrOk = false;
+  {
+    const lows = win.slice(-8).map((c2) => c2.l);
+    const highs = win.slice(-12).map((c2) => c2.h);
+    const rrBase = 0.25 * atrVal;
+    const riskBuy = Math.max(Math.max(...lows.map((l2) => lastC.c - l2)) + 0.12 * atrVal, rrBase);
+    const riskSell = Math.max(Math.max(...highs.map((h2) => h2 - lastC.c)) + 0.12 * atrVal, rrBase);
+    const resAbove = zones.filter((z) => z.type === "R" && z.price > lastC.c).sort((a2, b2) => a2.price - b2.price)[0];
+    const supBelow = zones.filter((z) => z.type === "S" && z.price < lastC.c).sort((a2, b2) => b2.price - a2.price)[0];
+    const retBuy = Math.max((resAbove?.price ?? lastC.c + 1.6 * atrVal) - lastC.c, 0.2 * atrVal);
+    const retSell = Math.max(lastC.c - (supBelow?.price ?? lastC.c - 1.6 * atrVal), 0.2 * atrVal);
+    const rrBuy = retBuy / riskBuy;
+    const rrSell = retSell / riskSell;
+    const rr = flowDir > 0 ? rrBuy : flowDir < 0 ? rrSell : Math.max(rrBuy, rrSell);
+    if (flowDir !== 0) {
+      if (rr >= 2) {
+        nota += 3;
+        rrOk = true;
+        aumenta.push(`Economia do trade favorável: risco/retorno estimado 1:${rr.toFixed(1)} (≥ 2:1) (+3).`);
+      } else if (rr < 1.2) {
+        nota -= 8;
+        reduz.push(`Economia do trade desfavorável: risco/retorno estimado 1:${rr.toFixed(1)} — alvo próximo demais ou stop longe (−8).`);
+      }
+    }
+  }
+
   /* -------- CALIBRAÇÃO: espalhar a nota conforme a FORÇA da evidência
      (medido no backtest: sem isto a curva nota×acerto ficava chapada —
      75-84 acertava igual a 85-100; com o espalhamento, nota alta vira
@@ -1235,6 +1306,16 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   } else if (!trendUp && !trendDown && hits.length <= 1) {
     nota -= 7;
     reduz.push("Evidência fraca (sem tendência clara e poucos gatilhos): nota reduzida (−7).");
+  }
+
+  /* -------- TETO DE EXCELÊNCIA (medido): nota > 88 só quando a EVIDÊNCIA
+     ESTRUTURAL é forte de verdade (tendência+fluxo alinhados, categorias
+     independentes e R:R ≥ 2). Sem isto, bônus empilhados inflavam a nota
+     e a curva nota×acerto invertia no topo. */
+  const excellence = (alignedTrend && eBuckets.size >= 2 && rrOk) || false;
+  if (!excellence && nota > 84) {
+    nota = 84;
+    reduz.push("Teto de excelência: para nota acima de 84 a evidência estrutural precisa ser forte (tendência alinhada + categorias independentes + R:R ≥ 2).");
   }
 
   nota = clamp(Math.round(nota), 0, 100);
