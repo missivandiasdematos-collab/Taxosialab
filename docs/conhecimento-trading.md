@@ -859,3 +859,26 @@ Correções que saíram do treino (41% → 56% de identificação realista):
 - Limites honestos: ruído 1.4 INVERTE as velas (o padrão deixa de existir —
   não é falha do reconhecimento); famílias estruturais (W, acúmulo) exigem
   história suficiente.
+
+
+## Rodada 14 — Duração da operação: 30s / 1min / 5min (2026-12-18)
+
+Pedido do usuário (definição CRUCIAL): a duração NÃO é o tempo gráfico — é
+quanto tempo a OPERAÇÃO vai durar. O sinal prevê onde o preço estará ao fim
+da operação: daqui a 30 segundos, 1 minuto ou 5 minutos.
+
+- **Seletor no PIP (Painel PIT / Táxi VIP)**: botões 30 SEG / 1 MIN / 5 MIN;
+  o veredito mostra "⏱ SINAL PARA 1 MINUTO" + chips comparativos de clareza.
+- **Estratégias por duração**: fluxo/absorção (engolimento, varredura,
+  comando, momentum) encaixa melhor em 30s (fit 1.25); padrões clássicos
+  (martelo, estrelas, perfurante) em 1min (1.2); estrutura/zonas (Wyckoff,
+  W/M, divergências) em 5min (1.25). O ranking da estratégia selecionada usa
+  clareza × fit da duração.
+- **Clareza calibrada no horizonte MEDIDO** (backtest, margem 0,15 ATR):
+  30s = 68% (H3) · 1min = 75% (H5) · 5min = 81% (H10). A clareza exibida =
+  base do horizonte + força do sinal + encaixe da estratégia.
+- **Aprendizado SEPARADO por duração**: marcas WIN/LOSS guardam a duração;
+  regras automáticas viram auto-*-30s / auto-*-1m / auto-*-5m e só valem na
+  própria duração (uma regra aprendida em 30s não mexe em 5min).
+- Revisão antes de entregar: closures de duração nos callbacks (deps) — o
+  PIP re-renderiza ao trocar a duração; análise usa a duração correta.
