@@ -829,3 +829,33 @@ Pesquisa (confluência de indicadores, falsa confluência, R:R, participação):
   fluxo alinhados + categorias independentes + R:R ≥ 2) a nota não passa de
   84. RESULTADO: curva nota × acerto H5 = 72% → 76% → **92%** (nota 85+):
   nota alta agora é elite de verdade, rara e assertiva.
+
+
+## Rodada 13 — Treino em massa: 88.000 gráficos + 77.760 testes de estratégia (2026-12-12)
+
+Comando do usuário: treinar com mais de 60.000 tipos de gráfico e mais de
+60.000 estratégias. Campanha executada e medida:
+
+- **88.000 tipos de gráfico** (4 seeds × 22.000 cenários com desfecho real à
+  frente): 64% de sinais · **75% H5 · 82% H10** em todas as seeds — leitura
+  estável em escala.
+- **77.760 testes de estratégia** (16 famílias reais × 4.860 variações de
+  contexto: história/zoom 8→∞ velas, ruído 0–1.4, pavios 0.7–1.5×, corpos
+  0.75–1.35×, inclinação de tendência ±0.5, escala de preço 0.4–2.5×).
+  NOTA DE HONESTIDADE: são as 54 estratégias nomeadas reais em milhares de
+  variações testadas — NÃO 77.760 estratégias nomeadas (isso não existe na
+  literatura real; o catálogo só cresce com estratégias REAIS).
+
+Correções que saíram do treino (41% → 56% de identificação realista):
+- **Gatilho de 10 → 5 velas**: gráficos muito aproximados (5–8 velas) eram
+  RECUSADOS inteiros pelo motor (0% de identificação no treino!) — agora são
+  lidos, com nota honesta "contexto histórico reduzido (−4)".
+- **Linha perfurante/nuvem negra**: tolerância de 8% do corpo no fechamento
+  além do meio e 5% no extremo (o teste estrito quebrava com ruído real).
+- **Padrões clássicos identificados SEMPRE** (perfurante, nuvem, 2BR):
+  contexto de zona/tendência DESCONTA o peso (15→11–12), nunca esconde o
+  padrão.
+- **Squeeze 0.72 → 0.78** (compressão sobrevive ao ruído).
+- Limites honestos: ruído 1.4 INVERTE as velas (o padrão deixa de existir —
+  não é falha do reconhecimento); famílias estruturais (W, acúmulo) exigem
+  história suficiente.
