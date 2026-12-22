@@ -295,6 +295,7 @@ function runFamily(fam) {
   return { identified, signals, clarityAvg: Math.round(claritySum / K) };
 }
 
+if (process.argv[2] !== "train") {
 console.log(`=== BATERIA DE RECONHECIMENTO — ${K} gráficos por família (${families.length} famílias, jitter aleatório) ===`);
 let totalId = 0;
 let totalN = 0;
@@ -317,3 +318,124 @@ if (overall < 0.75) {
   process.exit(1);
 }
 console.log("✅ BATERIA DE RECONHECIMENTO PASSOU");
+
+
+}
+
+/* ================= MODO TREINO EM MASSA (rodada 13) =================
+   node scripts/ident.test.mjs train
+   Treina o reconhecimento em mais de 60.000 testes de estratégia: cada
+   família real × grade de variações de contexto (história/zoom, ruído,
+   pavios, corpos, inclinação de tendência, escala de preço). Os pontos
+   fracos por variação são o material de treino para ajustar limiares. */
+if (process.argv[2] === "train") {
+  const grid = {
+    tailK: [8, 16, 30, 55, 999],
+    noise: [0, 0.35, 0.9, 1.4],
+    wickK: [0.7, 1.0, 1.5],
+    bodyK: [0.75, 1.0, 1.35],
+    tilt: [-0.5, 0, 0.5],
+    scale: [0.4, 1, 2.5],
+    seed: [0, 1, 2],
+  };
+  const vary = (cs0, knob, seedIdx, famIdx) => {
+    let cs = cs0.map((c) => ({ ...c }));
+    // escala de preço
+    if (knob.scale !== 1) {
+      const s = knob.scale;
+      cs = cs.map((c) => ({ ...c, o: c.o * s, c: c.c * s, h: c.h * s, l: c.l * s, body: c.body * s, wickUp: c.wickUp * s, wickDown: c.wickDown * s }));
+    }
+    // inclinação de contexto (tendência de fundo)
+    if (knob.tilt !== 0) {
+      const n = cs.length;
+      const bodyAvg = cs.reduce((a, c) => a + c.body, 0) / n || 1;
+      const step = knob.tilt * bodyAvg * 0.6;
+      cs = cs.map((c, i) => {
+        const d = step * (i - n / 2);
+        return { ...c, o: c.o + d, c: c.c + d, h: c.h + d, l: c.l + d };
+      });
+    }
+    // corpo × pavio (sonda de limiares — mantém o desenho relativo)
+    if (knob.bodyK !== 1 || knob.wickK !== 1) {
+      cs = cs.map((c) => {
+        const mid = (c.o + c.c) / 2;
+        const hb = (Math.abs(c.c - c.o) / 2) * knob.bodyK;
+        // reconstrói o/c simétricos preservando a direção
+        const lo = mid - hb, hi = mid + hb;
+        const no = c.bullish ? lo : hi;
+        const nc = c.bullish ? hi : lo;
+        const wu = c.wickUp * knob.wickK;
+        const wd = c.wickDown * knob.wickK;
+        return { ...c, o: no, c: nc, h: hi + wu, l: lo - wd, body: Math.abs(nc - no), wickUp: wu, wickDown: wd };
+      });
+    }
+    // ruído determinístico por seed
+    const st = (famIdx + 1) * 7919 + seedIdx * 104729 + Math.round(knob.noise * 1000) + Math.round(knob.tilt * 100) + Math.round(knob.scale * 100);
+    let rs = st >>> 0;
+    const rn = () => { rs = (rs * 1664525 + 1013904223) >>> 0; return rs / 4294967296; };
+    if (knob.noise > 0) {
+      const bodyAvg = cs.reduce((a, c) => a + c.body, 0) / cs.length || 1;
+      cs = cs.map((c) => {
+        const j = () => (rn() * 2 - 1) * knob.noise * bodyAvg * 0.5;
+        return { ...c, o: c.o + j(), c: c.c + j(), h: c.h + j(), l: c.l + j() };
+      });
+    }
+    // história/zoom: mantém o padrão no fim, corta a frente
+    if (knob.tailK < cs.length) cs = cs.slice(-knob.tailK);
+    return cs;
+  };
+  // corrige o jitter do seed: variações devem usar o make() original + vary
+  const combos = [];
+  for (const tailK of grid.tailK) for (const noise of grid.noise) for (const wickK of grid.wickK) for (const bodyK of grid.bodyK) for (const tilt of grid.tilt) for (const scale of grid.scale) for (const seed of grid.seed)
+    combos.push({ tailK, noise, wickK, bodyK, tilt, scale, seed });
+
+  console.log(`=== TREINO EM MASSA — ${families.length} famílias × ${combos.length} variações = ${families.length * combos.length} testes de estratégia ===`);
+  let totalId = 0, totalSig = 0, total = 0;
+  const famRows = [];
+  const knobAgg = { tailK: {}, noise: {}, wickK: {}, bodyK: {}, tilt: {}, scale: {} };
+  for (const fam of families) {
+    let id = 0, sig = 0, cl = 0, n = 0;
+    for (const knob of combos) {
+      const cs = vary(fam.make(), knob, knob.seed, families.indexOf(fam));
+      if (cs.length < 5) continue;
+      const out = analyzePrint({ assetName: "B", horario: "00:00", imageQuality: 90, rules: [], reading: { ok: true, reason: "", quality: 90, candles: cs } });
+      const r = out.report;
+      const texto = `${r.gatilhos.join(" | ")} | ${r.estrategia} | ${r.motivosSemEntrada.join(" | ")} | ${r.leituraVela}`;
+      const hit = texto.includes(fam.keyword);
+      if (hit) id++;
+      if (r.sinal !== "SEM ENTRADA") sig++;
+      const m = /clareza:?\s?(\d+)%/.exec(r.estrategia);
+      if (m) cl += Number(m[1]);
+      n++;
+      for (const dim of ["tailK", "noise", "wickK", "bodyK", "tilt", "scale"]) {
+        const k = String(knob[dim]);
+        knobAgg[dim][k] = knobAgg[dim][k] || { id: 0, n: 0 };
+        knobAgg[dim][k].n++;
+        if (hit) knobAgg[dim][k].id++;
+      }
+    }
+    totalId += id; totalSig += sig; total += n;
+    famRows.push({ name: fam.name, id, n, sig, cl: n ? Math.round(cl / n) : 0 });
+  }
+  for (const row of famRows.sort((a, b) => a.id / a.n - b.id / b.n)) {
+    const rate = row.id / row.n;
+    console.log(`${rate >= 0.6 ? "✅" : "⚠️ "} ${row.name.padEnd(38)} ${String(row.id).padStart(5)}/${row.n} = ${Math.round(rate * 100)}% · sinais ${Math.round((row.sig / row.n) * 100)}% · clareza média ${row.cl}%`);
+  }
+  console.log(`\n— pontos de quebra por variação (taxa de identificação) —`);
+  for (const dim of ["tailK", "noise", "wickK", "bodyK", "tilt", "scale"]) {
+    const parts = Object.entries(knobAgg[dim]).sort((a, b) => Number(a[0]) - Number(b[0])).map(([k, v]) => `${k}: ${Math.round((v.id / v.n) * 100)}%`);
+    console.log(`  ${dim.padEnd(7)} ${parts.join(" · ")}`);
+  }
+  const overall = totalId / total;
+  console.log(`\nTREINO GLOBAL (toda a grade, inclui cantos destrutivos): ${totalId}/${total} = ${Math.round(overall * 100)}% de identificação · ${totalSig}/${total} sinais (${Math.round((totalSig / total) * 100)}%)`);
+  // subconjunto realista: ruído ≤ 0.9 (acima disso o ruído INVERTE as velas —
+  // o padrão deixa de existir no gráfico, não é falha do reconhecimento)
+  const knobAggReal = knobAgg.noise;
+  const realId = Object.entries(knobAggReal).filter(([k]) => Number(k) <= 0.9).reduce((a2, [, v]) => a2 + v.id, 0);
+  const realN = Object.entries(knobAggReal).filter(([k]) => Number(k) <= 0.9).reduce((a2, [, v]) => a2 + v.n, 0);
+  const realRate = realId / realN;
+  console.log(`TREINO REALISTA (ruído ≤ 0.9): ${realId}/${realN} = ${Math.round(realRate * 100)}% de identificação (mínimo 55%)`);
+  if (realRate < 0.55) { console.log("❌ TREINO REALISTA ABAIXO DO MÍNIMO (55%)"); process.exit(1); }
+  console.log("✅ TREINO EM MASSA PASSOU");
+  process.exit(0);
+}

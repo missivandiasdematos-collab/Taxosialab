@@ -201,7 +201,7 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
       : ({ ok: false, reason: "Sem imagem para analisar.", candles: [], quality: 0 } as ChartReading));
   const ignorados = IGNORADOS;
 
-  if (!reading.ok || reading.candles.length < 10) {
+  if (!reading.ok || reading.candles.length < 5) {
     const report = emptyReport(input, timestamp, reading.quality, ignorados);
     report.motivosSemEntrada.push(reading.reason || "Não foi possível ler os candles do gráfico.");
     report.vereditoFinal = `SEM ENTRADA — ${report.motivosSemEntrada[0]}`;
@@ -214,6 +214,7 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const closes = win.map((c) => c.c);
   const m = win.length;
   const ind = computeIndicators(closes);
+  const contextoReduzido = m < 12;
 
   /* Impulso de Elder (Come Into My Trading Room): tendência (EMA13) +
      momentum (histograma MACD 12-26-9). Verde = proibido vender;
@@ -611,8 +612,14 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const strongPrevBuy = prev.c > prev.o && prev.body >= 0.8 * atrVal;
   const strongNowBuy = lastC.c > lastC.o && lastC.body >= 0.8 * atrVal;
   const strongNowSell = lastC.c < lastC.o && lastC.body >= 0.8 * atrVal;
-  if (strongPrevSell && strongNowBuy && (atSup || priorDecline)) hits.push({ name: "reversão de duas velas (2BR) de alta", dir: 1, weight: 17, note: "duas velas fortes em sentidos opostos — rejeição clara da queda" });
-  if (strongPrevBuy && strongNowSell && (atRes || priorRise)) hits.push({ name: "reversão de duas velas (2BR) de baixa", dir: -1, weight: 17, note: "duas velas fortes em sentidos opostos — rejeição clara da alta" });
+  if (strongPrevSell && strongNowBuy) {
+    const ctx = atSup || priorDecline;
+    hits.push({ name: "reversão de duas velas (2BR) de alta", dir: 1, weight: ctx ? 17 : 12, note: ctx ? "duas velas fortes em sentidos opostos — rejeição clara da queda" : "rejeição de queda — sem contexto de zona/tendência (desconto)" });
+  }
+  if (strongPrevBuy && strongNowSell) {
+    const ctx = atRes || priorRise;
+    hits.push({ name: "reversão de duas velas (2BR) de baixa", dir: -1, weight: ctx ? 17 : 12, note: ctx ? "duas velas fortes em sentidos opostos — rejeição clara da alta" : "rejeição de alta — sem contexto de zona/tendência (desconto)" });
+  }
 
   // 4. RSI extremo NA BORDA (range trading: "RSI é o indicador mais eficaz em
   //    condições de range; o filtro é a localização — o extremo só conta na
@@ -824,7 +831,7 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   };
   const sigmaRecent = sigmaAt(Math.max(6, closes.length - 1));
   const sigmaOld = sigmaAt(Math.max(6, closes.length - 11));
-  const squeeze = sigmaOld > 0 && sigmaRecent < 0.72 * sigmaOld;
+  const squeeze = sigmaOld > 0 && sigmaRecent < 0.78 * sigmaOld;
 
   // Estocástico %K(14) e %D (média do %K de 3 velas atrás)
   let stochK = 50;
@@ -913,14 +920,21 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   //    duas velas com abertura além do extremo e fechamento além do meio do corpo
   {
     const midPrev = prev ? (prev.o + prev.c) / 2 : 0;
+    const prevBody = prev ? Math.abs(prev.c - prev.o) : 0;
+    const tolMid = prevBody * 0.08;
+    const tolExt = prevBody * 0.05;
     const piercing =
-      prev && prev.c < prev.o && lastC.c > lastC.o && lastC.o < prev.l && lastC.c > midPrev && lastC.c < prev.o;
+      prev && prev.c < prev.o && lastC.c > lastC.o && lastC.o < prev.l + tolExt && lastC.c > midPrev - tolMid && lastC.c < prev.o + tolExt;
     const darkCloud =
-      prev && prev.c > prev.o && lastC.c < lastC.o && lastC.o > prev.h && lastC.c < midPrev && lastC.c > prev.o;
-    if (piercing && (atSup || priorDecline))
-      hits.push({ name: "linha perfurante (piercing)", dir: 1, weight: 15, note: "abre abaixo do fundo e fecha acima do meio da vela vermelha — absorção clássica de baixa" });
-    if (darkCloud && (atRes || priorRise))
-      hits.push({ name: "nuvem negra (dark cloud)", dir: -1, weight: 15, note: "abre acima do topo e fecha abaixo do meio da vela verde — absorção clássica de alta" });
+      prev && prev.c > prev.o && lastC.c < lastC.o && lastC.o > prev.h - tolExt && lastC.c < midPrev + tolMid && lastC.c > prev.o - tolExt;
+    if (piercing) {
+      const ctx = atSup || priorDecline;
+      hits.push({ name: "linha perfurante (piercing)", dir: 1, weight: ctx ? 15 : 11, note: ctx ? "abre abaixo do fundo e fecha acima do meio da vela vermelha — absorção clássica de baixa" : "absorção clássica de baixa — sem contexto de zona/tendência (desconto)" });
+    }
+    if (darkCloud) {
+      const ctx = atRes || priorRise;
+      hits.push({ name: "nuvem negra (dark cloud)", dir: -1, weight: ctx ? 15 : 11, note: ctx ? "abre acima do topo e fecha abaixo do meio da vela verde — absorção clássica de alta" : "absorção clássica de alta — sem contexto de zona/tendência (desconto)" });
+    }
   }
 
   // 7. Três métodos (rising/falling three methods) — continuação com pausa
@@ -1306,6 +1320,11 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   } else if (!trendUp && !trendDown && hits.length <= 1) {
     nota -= 7;
     reduz.push("Evidência fraca (sem tendência clara e poucos gatilhos): nota reduzida (−7).");
+  }
+
+  if (contextoReduzido) {
+    nota -= 4;
+    reduz.push(`Contexto histórico reduzido (${m} velas) — padrões de vela valem, mas indicadores de longo prazo são frágeis (−4).`);
   }
 
   /* -------- TETO DE EXCELÊNCIA (medido): nota > 88 só quando a EVIDÊNCIA
