@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Camera, PictureInPicture2, Volume2, VolumeX, X, Zap } from "lucide-react";
-import type { Sinal } from "../lib/engine";
+import { type Sinal, type DuracaoOp, DURACOES, DURACAO_LABEL } from "../lib/engine";
 
 export interface PipSnapshot {
   stream: MediaStream | null;
@@ -16,6 +16,10 @@ export interface PipSnapshot {
   markedOutcome: "WIN" | "LOSS" | null;
   /** dá para marcar o resultado desta análise (sinal COMPRA/VENDA pronto) */
   markable: boolean;
+  /** duração da operação selecionada (30s/1m/5m) — NÃO é o tempo gráfico */
+  duracao: DuracaoOp;
+  /** clareza calibrada por duração (%) — onde o preço estará ao fim da operação */
+  clarezaPorDuracao: Record<DuracaoOp, number> | null;
 }
 
 interface PipPanelProps {
@@ -28,6 +32,8 @@ interface PipPanelProps {
   onCaptureAnalyze: () => void;
   /** marca o resultado da operação no diário (WIN/LOSS) — alimenta o aprendizado */
   onMark: (outcome: "WIN" | "LOSS") => void;
+  /** troca a duração da operação (30s/1m/5m) */
+  onDuracao: (d: DuracaoOp) => void;
   onClose: () => void;
 }
 
@@ -38,7 +44,7 @@ function sinalBadge(sinal: Sinal | string | null | undefined) {
   return <span className={cls}>{s}</span>;
 }
 
-export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, onCaptureAnalyze, onMark, onClose }: PipPanelProps) {
+export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, onCaptureAnalyze, onMark, onDuracao, onClose }: PipPanelProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -63,6 +69,36 @@ export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, on
           {snapshot.statusLabel}
         </span>
       </div>
+
+      {/* duração da operação: 30s / 1min / 5min — o sinal prevê onde o preço
+          estará AO FIM da operação (não é o tempo gráfico) */}
+      <div className="pip-dur-row">
+        <span className="pip-dur-label">OPERAÇÃO</span>
+        {DURACOES.map((d) => (
+          <button
+            key={d}
+            type="button"
+            className={`pip-dur-btn${snapshot.duracao === d ? " active" : ""}`}
+            onClick={() => onDuracao(d)}
+            aria-label={`Operação de ${DURACAO_LABEL[d]}`}
+            title={`Selecionar operação de ${DURACAO_LABEL[d]} — prever onde o preço estará ao fim dela`}
+          >
+            {d === "30s" ? "30 SEG" : d === "1m" ? "1 MIN" : "5 MIN"}
+          </button>
+        ))}
+      </div>
+      {snapshot.clarezaPorDuracao && (
+        <div className="pip-dur-summary">
+          Previsão <strong>{snapshot.duracao === "30s" ? "30 segundos" : snapshot.duracao === "1m" ? "1 minuto" : "5 minutos"}</strong>
+          {" · "}
+          {DURACOES.map((d) => (
+            <span key={d}>
+              {d}: <strong>{snapshot.clarezaPorDuracao![d]}%</strong>
+              {d !== "5m" ? " · " : ""}
+            </span>
+          ))}
+        </div>
+      )}
 
       <div className="pip-media">
         {snapshot.stream ? (

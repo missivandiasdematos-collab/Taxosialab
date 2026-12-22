@@ -10,7 +10,7 @@ import { SettingsDrawer } from "./components/SettingsDrawer";
 import { ToastHost, type Toast } from "./components/ToastHost";
 import { PipPanel, type PipSnapshot } from "./components/PipPanel";
 import { getDocumentPip, openPipWindow, openVideoPip, supportsVideoPip } from "./lib/pip";
-import { analyzePrint, type JournalEntry, type LearningRule, type Sinal } from "./lib/engine";
+import { analyzePrint, type DuracaoOp, type JournalEntry, type LearningRule, type Sinal } from "./lib/engine";
 import { mergeAutoRules } from "./lib/learning";
 import { formatClock } from "./lib/time";
 import { speak } from "./lib/speech";
@@ -98,6 +98,12 @@ export function App() {
   });
   const [feedbackDone, setFeedbackDone] = useState<Record<string, boolean>>({});
   const [speechMuted, setSpeechMuted] = useState(() => localStorage.getItem("taxosia:speech") === "off");
+  /* duração da OPERAÇÃO (30s/1m/5m): onde o preço estará ao fim dela.
+     NÃO é o tempo gráfico! Fica no PIP (Painel PIT) e alimenta o motor. */
+  const [duracao, setDuracao] = useState<DuracaoOp>(() => {
+    const v = localStorage.getItem("taxosia:duracao");
+    return v === "30s" || v === "5m" ? v : "1m";
+  });
   const imageDataRef = useRef<ImageData | null>(null);
 
   const activeAsset = ASSETS.find((a) => a.id === activeAssetId) ?? ASSETS[0];
@@ -141,6 +147,7 @@ export function App() {
   useEffect(() => localStorage.setItem("taxosia:rules", JSON.stringify(rules)), [rules]);
   useEffect(() => localStorage.setItem("taxosia:journal", JSON.stringify(journal.slice(0, 60))), [journal]);
   useEffect(() => localStorage.setItem("taxosia:speech", speechMuted ? "off" : "on"), [speechMuted]);
+  useEffect(() => localStorage.setItem("taxosia:duracao", duracao), [duracao]);
   useEffect(() => {
     try {
       localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 12)));
@@ -296,6 +303,7 @@ export function App() {
         outcome,
         note: "Marcado no modo PIP",
         gatilhos: rec.report.gatilhos ?? [],
+        duracao: rec.report.duracao,
       };
       const nextJournal = [entry, ...journal.filter((e) => e.id !== id)].slice(0, 60);
       setJournal(nextJournal);
@@ -341,6 +349,8 @@ export function App() {
       markedOutcome: result ? journal.find((e) => e.id === `j-${result.id}`)?.outcome ?? null : null,
       markable:
         !!result?.report && (result.report.sinal === "COMPRA" || result.report.sinal === "VENDA"),
+      duracao,
+      clarezaPorDuracao: report?.clarezaPorDuracao ?? null,
     };
     state.root.render(
       <PipPanel
@@ -359,10 +369,11 @@ export function App() {
           }
         }}
         onMark={markOutcome}
+        onDuracao={setDuracao}
         onClose={closePip}
       />,
     );
-  }, [activeAsset, stage, result, imageData, captureFrame, closePip, speechMuted, markOutcome, journal]);
+  }, [activeAsset, stage, result, imageData, captureFrame, closePip, speechMuted, markOutcome, journal, duracao]);
 
   const openPip = useCallback(async () => {
     if (pipRef.current) {
@@ -435,6 +446,7 @@ export function App() {
                 horario,
                 imageQuality: data.metrics.quality,
                 rules,
+                duracao,
               });
               report = out.report;
             } catch {
@@ -471,7 +483,7 @@ export function App() {
       };
       timerRef.current = window.setTimeout(tick, 360);
     },
-    [activeAsset, timeZone, use24h, rules, pushToast, speechMuted],
+    [activeAsset, timeZone, use24h, rules, pushToast, speechMuted, duracao],
   );
 
   const startAnalysis = useCallback(async () => {
@@ -531,6 +543,7 @@ export function App() {
         note: f.note,
         ruleText: rule?.text,
         gatilhos: result.report?.gatilhos ?? [],
+        duracao: result.report?.duracao ?? duracao,
       };
       const nextJournal = [entry, ...journal].slice(0, 60);
       setJournal(nextJournal);
@@ -689,6 +702,7 @@ export function App() {
               record={result}
               feedbackDone={!!feedbackDone[result.id]}
               onFeedback={handleFeedback}
+              onDuracao={setDuracao}
             />
           </div>
         )}

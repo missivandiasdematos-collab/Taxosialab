@@ -24,6 +24,7 @@ function mulberry32(a) {
 }
 
 const N = Number(process.env.SCENARIOS || 1000);
+const H3 = 3;
 const H5 = 5;
 const H10 = 10;
 
@@ -195,6 +196,7 @@ for (const [regime, count] of REGIMES) {
     });
     const atr = atrOf(candles.slice(P - 40, P));
     const now = candles[P - 1].c;
+    const f3 = (candles[P - 1 + H3].c - now) / atr;
     const f5 = (candles[P - 1 + H5].c - now) / atr;
     const f10 = (candles[P - 1 + H10].c - now) / atr;
     rows.push({
@@ -203,6 +205,7 @@ for (const [regime, count] of REGIMES) {
       nota: out.report.nota,
       pa: (out.report.priceAction && out.report.priceAction.detail || ""),
       conf: out.report.confianca,
+      f3,
       f5,
       f10,
       motivo: (out.report.motivosSemEntrada || [])[0] || "",
@@ -218,8 +221,10 @@ const sem = rows.filter((r) => r.sinal === "SEM ENTRADA");
 
 const dirOk = (r) => (r.sinal === "COMPRA" ? r.f5 > 0.15 : r.f5 < -0.15);
 const dirOk10 = (r) => (r.sinal === "COMPRA" ? r.f10 > 0.15 : r.f10 < -0.15);
+const dirOk3 = (r) => (r.sinal === "COMPRA" ? r.f3 > 0.15 : r.f3 < -0.15);
 const wins = signals.filter(dirOk).length;
 const wins10 = signals.filter(dirOk10).length;
+const wins3 = signals.filter(dirOk3).length;
 const edge = signals.reduce((a, r) => a + (r.sinal === "COMPRA" ? r.f5 : -r.f5), 0) / Math.max(1, signals.length);
 
 console.log(`=== BACKTEST — ${N} cenários (motor real, desfecho real à frente) ===`);
@@ -263,6 +268,18 @@ console.log(
   `acerto direcional H5 (margem 0,15 ATR): ${wins}/${signals.length} = ${q(wins / Math.max(1, signals.length))} · H10: ${q(wins10 / Math.max(1, signals.length))}`,
 );
 console.log(`vantagem média por sinal: ${(edge).toFixed(3)} ATR (H5)`);
+console.log(
+  `\n— acerto POR DURAÇÃO DA OPERAÇÃO (onde o preço estará ao fim da operação) —`,
+);
+console.log(
+  `30 segundos (H3, margem 0,15 ATR): ${wins3}/${signals.length} = ${q(wins3 / Math.max(1, signals.length))}`,
+);
+console.log(
+  `1 minuto (H5): ${wins}/${signals.length} = ${q(wins / Math.max(1, signals.length))}`,
+);
+console.log(
+  `5 minutos (H10): ${wins10}/${signals.length} = ${q(wins10 / Math.max(1, signals.length))}`,
+);
 
 // por regime
 console.log("\n— por regime —");

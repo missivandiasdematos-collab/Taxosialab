@@ -20,10 +20,14 @@ export function sigWeight(nota: number): number {
 }
 
 /** WIN/LOSS ponderado pela significância da nota. */
-export function deriveAutoRules(journal: JournalEntry[]): LearningRule[] {
-  const marks = journal.filter((e) => e.outcome === "WIN" || e.outcome === "LOSS");
+/* Núcleo da derivação — roda SEPARADO por duração da operação: marcas de
+   30s só ajustam as regras de 30s (o comportamento de 30s é diferente do
+   de 5min); marcas sem duração viram regras "todas". */
+function deriveFrom(marks: JournalEntry[], durTag: string): LearningRule[] {
   const rules: LearningRule[] = [];
   const now = Date.now();
+  const sufixo = durTag === "todas" ? "" : `-${durTag}`;
+  const emDur = durTag === "todas" ? "" : ` em operações de ${durTag}`;
 
   // por direção do sinal (COMPRA/VENDA) — média ponderada pela nota
   for (const [sinal, trigger] of [
@@ -45,19 +49,21 @@ export function deriveAutoRules(journal: JournalEntry[]): LearningRule[] {
     const wRate = wN > 0 ? wWins / wN : 0;
     if (dm.length >= 3 && wN >= 3 && wRate < 0.4 && wN - wWins >= 2.5) {
       rules.push({
-        id: `auto-dir-${trigger}`,
-        text: `Diário de evolução (ponderado pela nota): ${dm.length - rawWins} LOSS em ${dm.length} sinais de ${sinal} — confiança desse lado reduzida`,
+        id: `auto-dir-${trigger}${sufixo}`,
+        text: `Diário de evolução (ponderado pela nota): ${dm.length - rawWins} LOSS em ${dm.length} sinais de ${sinal}${emDur} — confiança desse lado reduzida`,
         trigger,
         delta: -4,
         createdAt: now,
+        duracao: durTag,
       });
     } else if (dm.length >= 3 && wN >= 3 && wRate >= 0.7 && wWins >= 2.5) {
       rules.push({
-        id: `auto-dir-${trigger}`,
-        text: `Diário de evolução (ponderado pela nota): ${rawWins} WIN em ${dm.length} sinais de ${sinal} — bom histórico desse lado`,
+        id: `auto-dir-${trigger}${sufixo}`,
+        text: `Diário de evolução (ponderado pela nota): ${rawWins} WIN em ${dm.length} sinais de ${sinal}${emDur} — bom histórico desse lado`,
         trigger,
         delta: 3,
         createdAt: now,
+        duracao: durTag,
       });
     }
   }
@@ -81,24 +87,41 @@ export function deriveAutoRules(journal: JournalEntry[]): LearningRule[] {
     const rate = wN > 0 ? w / wN : 0;
     if (raw >= 3 && wN >= 3 && rate < 0.35 && l >= 2.5) {
       rules.push({
-        id: `auto-gat-${name}`,
-        text: `Diário de evolução (ponderado pela nota): o padrão "${name}" apareceu em LOSS de nota forte — descontar quando ele for o gatilho`,
+        id: `auto-gat-${name}${sufixo}`,
+        text: `Diário de evolução (ponderado pela nota): o padrão "${name}" apareceu em LOSS de nota forte${emDur} — descontar quando ele for o gatilho`,
         trigger: "qualquer",
         delta: -3,
         createdAt: now,
+        duracao: durTag,
       });
     } else if (raw >= 3 && wN >= 3 && rate >= 0.75 && w >= 2.5) {
       rules.push({
-        id: `auto-gat-${name}`,
-        text: `Diário de evolução (ponderado pela nota): o padrão "${name}" apareceu em WIN de nota forte — reforçar quando ele for o gatilho`,
+        id: `auto-gat-${name}${sufixo}`,
+        text: `Diário de evolução (ponderado pela nota): o padrão "${name}" apareceu em WIN de nota forte${emDur} — reforçar quando ele for o gatilho`,
         trigger: "qualquer",
         delta: 2,
         createdAt: now,
+        duracao: durTag,
       });
     }
   }
 
   return rules.slice(0, 12);
+}
+
+export function deriveAutoRules(journal: JournalEntry[]): LearningRule[] {
+  const marks = journal.filter((e) => e.outcome === "WIN" || e.outcome === "LOSS");
+  // aprendizado POR DURAÇÃO da operação (30s/1m/5m) + genérico ("todas")
+  const buckets = new Map<string, JournalEntry[]>();
+  for (const e of marks) {
+    const d = e.duracao ?? "todas";
+    const arr = buckets.get(d) ?? [];
+    arr.push(e);
+    buckets.set(d, arr);
+  }
+  const rules: LearningRule[] = [];
+  for (const [d, es] of buckets) rules.push(...deriveFrom(es, d));
+  return rules;
 }
 
 /** Junta regras automáticas recalculadas com as regras manuais (sem duplicar auto). */
@@ -123,9 +146,10 @@ export interface StrategyStat {
   weightedRate: number;
 }
 
-export function deriveStrategyStats(journal: JournalEntry[]): StrategyStat[] {
+export function deriveStrategyStats(journal: JournalEntry[], duracao?: string): StrategyStat[] {
   const map = new Map<string, { n: number; wins: number; wN: number; wWins: number }>();
-  for (const e of journal) {
+  const entries = duracao && duracao !== "todas" ? journal.filter((e) => (e.duracao ?? "todas") === duracao) : journal;
+  for (const e of entries) {
     const fams = new Set((e.gatilhos ?? []).map(strategyFamily));
     if (fams.size === 0) continue;
     const wgt = sigWeight(e.nota ?? 75);

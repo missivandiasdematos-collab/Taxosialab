@@ -1944,6 +1944,95 @@ img {
   color: #94a3b8;
 }
 
+/* duração da operação (30s/1min/5min) — não é o tempo gráfico */
+.hero-duration {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.8px;
+  color: #c084fc;
+  text-shadow: 0 0 12px rgba(192, 132, 252, 0.5);
+}
+
+.hero-durations {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.dur-chip {
+  font-size: 10px;
+  letter-spacing: 1px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #94a3b8;
+  font-weight: 700;
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.dur-chip.dur-active {
+  border-color: #c084fc;
+  color: #e9d5ff;
+  background: rgba(192, 132, 252, 0.16);
+  box-shadow: 0 0 12px rgba(192, 132, 252, 0.35);
+}
+
+/* seletor de duração no PIP (Painel PIT / Táxi VIP) */
+.pip-dur-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 12px;
+}
+
+.pip-dur-label {
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  color: #94a3b8;
+  font-weight: 700;
+  margin-right: 2px;
+}
+
+.pip-dur-btn {
+  flex: 1;
+  padding: 7px 0;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.55);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pip-dur-btn:hover {
+  border-color: #c084fc;
+  color: #e9d5ff;
+}
+
+.pip-dur-btn.active {
+  border-color: #c084fc;
+  background: rgba(192, 132, 252, 0.22);
+  color: #f3e8ff;
+  box-shadow: 0 0 14px rgba(192, 132, 252, 0.45);
+}
+
+.pip-dur-summary {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  color: #94a3b8;
+  padding: 0 12px 8px;
+}
+
+.pip-dur-summary strong {
+  color: #e9d5ff;
+}
+
 .hero-asset {
   font-size: 11px;
   letter-spacing: 1.6px;

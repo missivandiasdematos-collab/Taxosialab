@@ -130,6 +130,8 @@ function FeedbackForm({ disabled, onFeedback }: FeedbackFormProps) {
 
 interface VerdictCardProps {
   record: AnalysisRecord;
+  /** troca a duração da operação selecionada (30s/1m/5m) */
+  onDuracao?: (d: "30s" | "1m" | "5m") => void;
   feedbackDone: boolean;
   onFeedback: (f: {
     outcome: "WIN" | "LOSS";
@@ -138,21 +140,29 @@ interface VerdictCardProps {
   }) => void;
 }
 
-export function VerdictCard({ record, feedbackDone, onFeedback }: VerdictCardProps) {
+export function VerdictCard({ record, feedbackDone, onFeedback, onDuracao }: VerdictCardProps) {
   const r: JarvisReport | null = record.report;
   if (!r) return null;
 
-  // faixa de execução rápida: sinal + estratégia mais clara + clareza %
+  // faixa de execução rápida: duração + sinal + estratégia selecionada + clareza %
   const clarityMatch = /clareza:? (\d+)%/.exec(r.estrategia);
   const clarity = clarityMatch ? Number(clarityMatch[1]) : 0;
-  const stratMatch = /estratégia mais clara: "([^"]+)"/.exec(r.estrategia);
+  const stratMatch = /estratégia selecionada: "([^"]+)"/.exec(r.estrategia);
   const strategyName = stratMatch ? stratMatch[1] : null;
   const famMatch = /\(([^)]+)\) — clareza/.exec(r.estrategia);
   const strategyFam = famMatch ? famMatch[1] : null;
+  // duração da operação (NÃO é o tempo gráfico): onde o preço estará ao fim
+  const duracao = r.duracao ?? "1m";
+  const clarezas = r.clarezaPorDuracao ?? { "30s": 0, "1m": 0, "5m": 0 };
 
   const rows: Array<{ label: string; value: string; sub?: string }> = [
     { label: "ATIVO", value: r.ativo },
     { label: "SINAL", value: r.sinal },
+    {
+      label: "DURAÇÃO DA OPERAÇÃO",
+      value: r.duracaoLabel ?? "1 MINUTO",
+      sub: `previsão: ${r.previsao ?? "onde o preço estará ao fim da operação"} — não é o tempo gráfico, é quanto tempo a operação dura`,
+    },
     { label: "NOTA", value: `${r.nota}/100`, sub: `confiança ${r.confianca}%` },
     { label: "HORÁRIO", value: r.horario },
     { label: "ESTRUTURA", value: `${r.estrutura.points}/${r.estrutura.weight} pts`, sub: r.estrutura.detail },
@@ -190,8 +200,22 @@ export function VerdictCard({ record, feedbackDone, onFeedback }: VerdictCardPro
       {/* execução em segundos: o essencial em uma faixa só */}
       <div className={`signal-hero ${r.sinal === "SEM ENTRADA" ? "hero-wait" : r.sinal === "COMPRA" ? "hero-buy" : "hero-sell"}`}>
         <div className="hero-signal">
+          <span className="hero-duration">⏱ SINAL PARA {r.duracaoLabel ?? "1 MINUTO"}</span>
           <span className="hero-action">{r.sinal === "SEM ENTRADA" ? "AGUARDAR" : r.sinal}</span>
           <span className="hero-asset">{r.ativo}</span>
+          <span className="hero-durations" title="Clareza calibrada por duração da operação — onde o preço estará ao fim dela">
+            {(["30s", "1m", "5m"] as const).map((d) => (
+              <button
+                key={d}
+                type="button"
+                className={`dur-chip${d === duracao ? " dur-active" : ""}`}
+                onClick={() => onDuracao?.(d)}
+                title={`Ver sinal para ${d === "30s" ? "30 segundos" : d === "1m" ? "1 minuto" : "5 minutos"}`}
+              >
+                {d}: {clarezas[d]}%
+              </button>
+            ))}
+          </span>
         </div>
         <div className="hero-strategy">
           {strategyName ? (

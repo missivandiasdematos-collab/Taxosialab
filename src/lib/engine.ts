@@ -17,7 +17,33 @@ export interface LearningRule {
   trigger: "compra" | "venda" | "qualquer";
   delta: number;
   createdAt: number;
+  /** duração da operação em que a regra foi aprendida ("todas"/ausente = qualquer) */
+  duracao?: string;
 }
+
+/* ===== DURAÇÃO DA OPERAÇÃO (rodada 14) =====
+   ATENÇÃO: a duração NÃO é o tempo gráfico! É quanto tempo a OPERAÇÃO vai
+   durar — o sinal prevê onde o preço estará ao fim dela (daqui a 30
+   segundos, 1 minuto ou 5 minutos), independente do tempo do gráfico. */
+export type DuracaoOp = "30s" | "1m" | "5m";
+export const DURACOES: DuracaoOp[] = ["30s", "1m", "5m"];
+export const DURACAO_LABEL: Record<DuracaoOp, string> = {
+  "30s": "30 SEGUNDOS",
+  "1m": "1 MINUTO",
+  "5m": "5 MINUTOS",
+};
+export const DURACAO_PREVISAO: Record<DuracaoOp, string> = {
+  "30s": "onde o preço estará daqui a 30 segundos",
+  "1m": "onde o preço estará daqui a 1 minuto",
+  "5m": "onde o preço estará daqui a 5 minutos",
+};
+/** Acerto medido por horizonte no backtest (H3/H5/H10, margem 0,15 ATR,
+ *  1000+ cenários): 30s = H3, 1m = H5, 5m = H10. Fonte: scripts/backtest.mjs */
+export const ACERTO_POR_DURACAO: Record<DuracaoOp, number> = {
+  "30s": 68,
+  "1m": 75,
+  "5m": 81,
+};
 
 export interface JournalEntry {
   id: string;
@@ -30,6 +56,8 @@ export interface JournalEntry {
   ruleText?: string;
   /** gatilhos que apareceram na análise — base para o refinamento automático */
   gatilhos?: string[];
+  /** duração da operação (30s/1m/5m) — o aprendizado é separado por duração */
+  duracao?: DuracaoOp;
 }
 
 export interface ComponentScore {
@@ -68,6 +96,15 @@ export interface JarvisReport {
   estrategia: string;
   /** narrativa vela a vela: papéis dos candles na sequência */
   leituraVela: string;
+  /** duração da operação selecionada (30s/1m/5m) — NÃO é o tempo gráfico */
+  duracao: DuracaoOp;
+  duracaoLabel: string;
+  /** o que o sinal prevê: onde o preço estará ao fim da operação */
+  previsao: string;
+  /** clareza calibrada por duração (%) — acerto medido no horizonte */
+  clarezaPorDuracao: Record<DuracaoOp, number>;
+  /** estratégia selecionada para cada duração de operação */
+  estrategiaPorDuracao: Record<DuracaoOp, string>;
 }
 
 export const IGNORADOS =
@@ -185,6 +222,8 @@ export interface AnalyzeInput {
   timestamp?: number;
   /** Injeção de leitura (testes/extração já feita) — se ausente, extrai da imagem. */
   reading?: ChartReading;
+  /** Duração da operação (30s/1m/5m) — padrão 1m. NÃO é o tempo gráfico. */
+  duracao?: DuracaoOp;
 }
 
 export interface AnalyzeOutput {
@@ -215,6 +254,9 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const m = win.length;
   const ind = computeIndicators(closes);
   const contextoReduzido = m < 12;
+  /* duração da operação: seleciona estratégias, calibra a clareza e filtra
+     as regras aprendidas (aprendizado separado por duração) */
+  const duracao: DuracaoOp = input.duracao ?? "1m";
 
   /* Impulso de Elder (Come Into My Trading Room): tendência (EMA13) +
      momentum (histograma MACD 12-26-9). Verde = proibido vender;
@@ -1233,6 +1275,8 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
       (rule.trigger === "compra" && flowDir > 0) ||
       (rule.trigger === "venda" && flowDir < 0);
     if (!matches) continue;
+    // regra aprendida é POR DURAÇÃO: só vale na duração em que foi aprendida
+    if (rule.duracao && rule.duracao !== "todas" && rule.duracao !== duracao) continue;
     nota += rule.delta;
     aprendizados.push(`${rule.text} (${rule.delta > 0 ? "+" : ""}${rule.delta}) — regra evolutiva aplicada.`);
   }
@@ -1588,10 +1632,47 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   // gatilhos de compra…); sem sinal, olha todos
   const sideHits =
     sinal === "COMPRA" ? hits.filter((h) => h.dir > 0) : sinal === "VENDA" ? hits.filter((h) => h.dir < 0) : hits;
-  const bestOverall = sideHits.length
-    ? sideHits.reduce((a2, b2) => (clarityOf(b2) >= clarityOf(a2) ? b2 : a2))
-    : undefined;
-  const bestClarity = bestOverall ? clarityOf(bestOverall) : 0;
+
+  /* ===== ESTRATÉGIAS POR DURAÇÃO DA OPERAÇÃO (rodada 14) =====
+     Cada família de estratégia encaixa melhor num horizonte de operação:
+     fluxo/absorção domina os 30s (o agora do fluxo), padrões clássicos de
+     vela o 1min, estrutura/zonas/os5min. O fit multiplica a clareza no
+     RANKING (qual estratégia usar em cada duração) e a clareza exibida é
+     calibrada no acerto MEDIDO daquele horizonte (ACERTO_POR_DURACAO). */
+  const durFit = (name: string, d: DuracaoOp): number => {
+    const cls = /varredura|turtle|engolimento|comando|momento|2BR|squeeze|rompimento|absorção|BOS/.test(name)
+      ? "fluxo"
+      : /martelo|estrela|doji|corvo|soldado|harami|perfurante|nuvem|método|pin|rejeição/.test(name)
+        ? "padrao"
+        : "estrutura";
+    const FIT: Record<string, Record<DuracaoOp, number>> = {
+      fluxo: { "30s": 1.25, "1m": 1.05, "5m": 0.85 },
+      padrao: { "30s": 0.9, "1m": 1.2, "5m": 1.0 },
+      estrutura: { "30s": 0.8, "1m": 0.95, "5m": 1.25 },
+    };
+    return FIT[cls][d];
+  };
+  const melhorPara = (d: DuracaoOp): { nome: string; clareza: number } => {
+    const pool = sideHits.length ? sideHits : hits;
+    if (!pool.length) return { nome: "—", clareza: 0 };
+    const top = pool.reduce((a2, b2) =>
+      clarityOf(b2) * durFit(b2.name, d) >= clarityOf(a2) * durFit(a2.name, d) ? b2 : a2,
+    );
+    const base = clarityOf(top);
+    const clareza = Math.round(
+      clamp(ACERTO_POR_DURACAO[d] + (base - 70) * 0.55 + (durFit(top.name, d) - 1) * 22, 35, 97),
+    );
+    return { nome: top.name, clareza };
+  };
+  const porDuracao: Record<DuracaoOp, { nome: string; clareza: number }> = {
+    "30s": melhorPara("30s"),
+    "1m": melhorPara("1m"),
+    "5m": melhorPara("5m"),
+  };
+  const selDur = porDuracao[duracao];
+  const outrasDuracoes = DURACOES.filter((d) => d !== duracao)
+    .map((d) => `${DURACAO_LABEL[d]}: ${porDuracao[d].clareza}% em "${porDuracao[d].nome}"`)
+    .join(" · ");
 
   const aplicacaoDe = (fam: string): string => {
     if (fam.startsWith("falha de rompimento"))
@@ -1610,11 +1691,11 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   };
 
   const estrategia =
-    sinal !== "SEM ENTRADA" && bestOverall
-      ? `⚡ ${sinal} — estratégia mais clara: "${bestOverall.name}" (${famOf(bestOverall.name)}) — clareza ${bestClarity}% nesta estratégia${hits.length > 1 ? `, com ${hits.length - 1} confluência(s)` : ""}. Como aplicar: ${aplicacaoDe(famOf(bestOverall.name))}`
+    sinal !== "SEM ENTRADA" && selDur.nome !== "—"
+      ? `⚡ ${sinal} — SINAL PARA ${DURACAO_LABEL[duracao]} · estratégia selecionada: "${selDur.nome}" (${famOf(selDur.nome)}) — clareza ${selDur.clareza}% nesta duração. Previsão: ${DURACAO_PREVISAO[duracao]}.${hits.length > 1 ? ` ${hits.length - 1} confluência(s) na mesma direção.` : ""} Como aplicar: ${aplicacaoDe(famOf(selDur.nome))} ⏱ Comparações: ${outrasDuracoes}.`
       : hits.length
-        ? `Sem estratégia clara para operar (maior clareza: ${bestClarity}% em "${bestOverall?.name ?? hits[0].name}") — os padrões presentes não se destacam o suficiente. O gráfico está mostrando que NÃO é bom operar agora.`
-        : "Nenhum padrão estratégico identificado neste gráfico — o gráfico está mostrando que NÃO é bom operar agora.";
+        ? `Sem estratégia clara para ${DURACAO_LABEL[duracao]} (maior clareza: ${selDur.clareza}% em "${selDur.nome !== "—" ? selDur.nome : hits[0].name}") — os padrões presentes não se destacam o suficiente. O gráfico está mostrando que NÃO é bom operar agora.`
+        : `Nenhum padrão estratégico identificado neste gráfico para ${DURACAO_LABEL[duracao]} — o gráfico está mostrando que NÃO é bom operar agora.`;
 
   const vereditoFinal =
     sinal === "SEM ENTRADA"
@@ -1646,6 +1727,19 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     gatilhos: hits.map((h) => h.name),
     estrategia,
     leituraVela,
+    duracao,
+    duracaoLabel: DURACAO_LABEL[duracao],
+    previsao: DURACAO_PREVISAO[duracao],
+    clarezaPorDuracao: {
+      "30s": porDuracao["30s"].clareza,
+      "1m": porDuracao["1m"].clareza,
+      "5m": porDuracao["5m"].clareza,
+    },
+    estrategiaPorDuracao: {
+      "30s": porDuracao["30s"].nome,
+      "1m": porDuracao["1m"].nome,
+      "5m": porDuracao["5m"].nome,
+    },
   };
 
   return { report, reading };
@@ -1688,6 +1782,11 @@ function emptyReport(
     timestamp,
     gatilhos: [],
     estrategia: "—",
+    duracao: input.duracao ?? "1m",
+    duracaoLabel: DURACAO_LABEL[input.duracao ?? "1m"],
+    previsao: DURACAO_PREVISAO[input.duracao ?? "1m"],
+    clarezaPorDuracao: { "30s": 0, "1m": 0, "5m": 0 },
+    estrategiaPorDuracao: { "30s": "—", "1m": "—", "5m": "—" },
     leituraVela: "—",
   };
 }
