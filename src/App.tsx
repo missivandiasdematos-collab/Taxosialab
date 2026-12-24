@@ -62,6 +62,8 @@ export function App() {
   );
   const [use24h, setUse24h] = useState(() => localStorage.getItem("taxosia:24h") !== "false");
   const [neonFx, setNeonFx] = useState(() => localStorage.getItem("taxosia:fx") !== "false");
+  /* fundo vórtice animado (imagem do usuário) — liga/desliga nas Configurações */
+  const [vortexBg, setVortexBg] = useState(() => localStorage.getItem("taxosia:vortex") !== "false");
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -145,6 +147,7 @@ export function App() {
   useEffect(() => localStorage.setItem("taxosia:tz", timeZone), [timeZone]);
   useEffect(() => localStorage.setItem("taxosia:24h", String(use24h)), [use24h]);
   useEffect(() => localStorage.setItem("taxosia:fx", String(neonFx)), [neonFx]);
+  useEffect(() => localStorage.setItem("taxosia:vortex", String(vortexBg)), [vortexBg]);
   useEffect(() => localStorage.setItem("taxosia:rules", JSON.stringify(rules)), [rules]);
   useEffect(() => localStorage.setItem("taxosia:journal", JSON.stringify(journal.slice(0, 60))), [journal]);
   useEffect(() => localStorage.setItem("taxosia:speech", speechMuted ? "off" : "on"), [speechMuted]);
@@ -588,7 +591,9 @@ export function App() {
     : null;
 
   return (
-    <div className={neonFx ? "app" : "app no-glow"}>
+    <div className={`app${neonFx ? "" : " no-glow"}${vortexBg ? " vortex-on" : ""}`}>
+      {/* fundo vórtice animado — chave nas Configurações */}
+      <div className="vortex-layer" aria-hidden="true" />
       <div className="bg-decor" aria-hidden="true">
         <div className="bg-grid" />
         <div className="orb orb-a" />
@@ -738,6 +743,8 @@ export function App() {
         use24h={use24h}
         setUse24h={setUse24h}
         neonFx={neonFx}
+        vortexBg={vortexBg}
+        setVortexBg={setVortexBg}
         setNeonFx={setNeonFx}
         historyCount={history.length}
         onClearHistory={clearHistory}

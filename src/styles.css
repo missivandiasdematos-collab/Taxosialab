@@ -2943,3 +2943,66 @@ img {
   filter: saturate(1.15) contrast(1.05);
   transition: filter 0.3s ease;
 }
+
+
+/* ============================================================
+   RODADA 17 · FUNDO VÓRTICE ANIMADO (imagem do usuário)
+   Liga/desliga nas Configurações ("Fundo vórtice").
+   ============================================================ */
+.vortex-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+}
+
+.vortex-on .vortex-layer {
+  opacity: 1;
+}
+
+/* o vórtice: grande, centrado, bordas dissolvidas no fundo escuro */
+.vortex-layer::before {
+  content: "";
+  position: absolute;
+  width: min(135vmin, 1500px);
+  height: min(135vmin, 1500px);
+  background: url("/bg-vortex.gif") center / contain no-repeat;
+  filter: contrast(1.1) brightness(1.02);
+  mask-image: radial-gradient(circle at center, black 52%, transparent 74%);
+  -webkit-mask-image: radial-gradient(circle at center, black 52%, transparent 74%);
+  animation: vortex-breathe 16s ease-in-out infinite;
+}
+
+/* vinheta + tom roxo: leitura dos painéis em primeiro lugar */
+.vortex-layer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(115% 85% at 50% 50%, transparent 30%, rgba(7, 3, 14, 0.86) 100%),
+    linear-gradient(180deg, rgba(88, 28, 135, 0.22) 0%, rgba(7, 3, 14, 0.38) 60%, rgba(7, 3, 14, 0.55) 100%);
+}
+
+@keyframes vortex-breathe {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50% { transform: scale(1.05) rotate(1.5deg); }
+}
+
+/* com o vórtice ligado, os orbots de fundo ficam mais discretos */
+.vortex-on .orb {
+  opacity: 0.35;
+  transition: opacity 0.6s ease;
+}
+
+/* painéis ganham um pouco mais de opacidade sobre o vórtice (leitura) */
+.vortex-on .verdict-card,
+.vortex-on .side-card,
+.vortex-on .stage-card,
+.vortex-on .workspace-stage > * {
+  background-color: rgba(20, 10, 40, 0.78);
+}

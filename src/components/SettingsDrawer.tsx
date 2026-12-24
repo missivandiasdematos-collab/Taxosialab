@@ -1,4 +1,4 @@
-import { Sparkles, X } from "lucide-react";
+import { Sparkles, Tornado, X } from "lucide-react";
 import { TIMEZONES } from "../lib/time";
 
 interface SettingsDrawerProps {
@@ -10,6 +10,9 @@ interface SettingsDrawerProps {
   setUse24h: (v: boolean) => void;
   neonFx: boolean;
   setNeonFx: (v: boolean) => void;
+  /** fundo vórtice animado (liga/desliga) */
+  vortexBg: boolean;
+  setVortexBg: (v: boolean) => void;
   historyCount: number;
   onClearHistory: () => void;
 }
@@ -23,6 +26,8 @@ export function SettingsDrawer({
   setUse24h,
   neonFx,
   setNeonFx,
+  vortexBg,
+  setVortexBg,
   historyCount,
   onClearHistory,
 }: SettingsDrawerProps) {
@@ -81,6 +86,21 @@ export function SettingsDrawer({
               className="switch"
               checked={neonFx}
               onChange={(e) => setNeonFx(e.target.checked)}
+            />
+          </div>
+
+          <div className="drawer-row">
+            <div>
+              <strong>
+                <Tornado size={13} /> Fundo vórtice
+              </strong>
+              <p>Vórtice animado com raios no fundo do site. Desligue se atrapalhar a leitura.</p>
+            </div>
+            <input
+              type="checkbox"
+              className="switch"
+              checked={vortexBg}
+              onChange={(e) => setVortexBg(e.target.checked)}
             />
           </div>
 
