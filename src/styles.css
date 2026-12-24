@@ -3006,3 +3006,17 @@ img {
 .vortex-on .workspace-stage > * {
   background-color: rgba(20, 10, 40, 0.78);
 }
+
+
+/* reforço de empilhamento: conteúdo sempre acima das camadas de fundo */
+.app > header,
+.app > main,
+.app > footer {
+  position: relative;
+  z-index: 1;
+}
+
+/* vórtice acima do bg-decor (que é opaco) e abaixo do conteúdo */
+.vortex-layer {
+  z-index: 0;
+}

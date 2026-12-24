@@ -592,14 +592,15 @@ export function App() {
 
   return (
     <div className={`app${neonFx ? "" : " no-glow"}${vortexBg ? " vortex-on" : ""}`}>
-      {/* fundo vórtice animado — chave nas Configurações */}
-      <div className="vortex-layer" aria-hidden="true" />
       <div className="bg-decor" aria-hidden="true">
         <div className="bg-grid" />
         <div className="orb orb-a" />
         <div className="orb orb-b" />
         <div className="orb orb-c" />
       </div>
+      {/* fundo vórtice animado — DEPOIS do bg-decor (que é opaco) para
+          pintar por cima dele e ainda atrás do conteúdo — chave nas Configurações */}
+      <div className="vortex-layer" aria-hidden="true" />
 
       <Header
         busy={stage === "analyzing"}
