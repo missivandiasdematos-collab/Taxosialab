@@ -38,7 +38,7 @@ export function Header({ busy, menuOpen, onOpenSettings, onToggleSidebar, onOpen
         </button>
 
         <div className="brand">
-          <BrandMark />
+          <img src="/dragon.png" alt="" className="brand-dragon" aria-hidden="true" />
           <div className="brand-text">
             <span className="brand-name">
               TAXOSIA<span className="brand-accent">LAB</span>

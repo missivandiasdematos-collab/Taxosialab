@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Camera, PictureInPicture2, Volume2, VolumeX, X, Zap } from "lucide-react";
+import { Camera, Volume2, VolumeX, X, Zap } from "lucide-react";
 import { type Sinal, type DuracaoOp, DURACOES, DURACAO_LABEL } from "../lib/engine";
 
 export interface PipSnapshot {
@@ -61,7 +61,7 @@ export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, on
     <div className={`pip-card${analyzing ? " pip-busy" : ""}`}>
       <div className="pip-head">
         <span className="pip-title">
-          <PictureInPicture2 size={13} />
+          <img src="/dragon.png" alt="" className="pip-dragon" aria-hidden="true" />
           TAXOSIA LAB · PIP
         </span>
         <span className={snapshot.approved === false ? "pill pill-busy" : "pill pill-live"}>

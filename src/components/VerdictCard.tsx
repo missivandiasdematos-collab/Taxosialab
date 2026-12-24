@@ -199,6 +199,8 @@ export function VerdictCard({ record, feedbackDone, onFeedback, onDuracao }: Ver
 
       {/* execução em segundos: o essencial em uma faixa só */}
       <div className={`signal-hero ${r.sinal === "SEM ENTRADA" ? "hero-wait" : r.sinal === "COMPRA" ? "hero-buy" : "hero-sell"}`}>
+        {/* dragão tatuado — marca do táxi, flutuando em 3D */}
+        <img src="/dragon.png" alt="" className="hero-dragon" aria-hidden="true" />
         <div className="hero-signal">
           <span className="hero-duration">⏱ SINAL PARA {r.duracaoLabel ?? "1 MINUTO"}</span>
           <span className="hero-action">{r.sinal === "SEM ENTRADA" ? "AGUARDAR" : r.sinal}</span>
