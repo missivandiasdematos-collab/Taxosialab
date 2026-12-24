@@ -133,7 +133,7 @@ export function Workspace({
       )}
 
       {(previewUrl || stage !== "idle") && previewUrl && (
-        <div className="stage-card">
+        <div className={`stage-card${stage === "analyzing" ? " stage-scanning" : ""}`}>
           <div className="preview-wrap">
             <img src={previewUrl} alt="Print do gráfico em análise" />
             <button className="icon-btn preview-close" onClick={onReset} aria-label="Remover imagem">

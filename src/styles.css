@@ -2897,3 +2897,49 @@ img {
     height: 36px;
   }
 }
+
+
+/* ---------- scanner neon durante a análise ---------- */
+.preview-wrap {
+  position: relative;
+  overflow: hidden;
+}
+
+.stage-scanning .preview-wrap::after,
+.pip-busy .pip-media::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 34%;
+  top: -34%;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(192, 132, 252, 0.28) 45%,
+    rgba(232, 121, 249, 0.55) 50%,
+    rgba(192, 132, 252, 0.28) 55%,
+    transparent
+  );
+  animation: scan-sweep 1.6s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 2;
+  border-radius: inherit;
+}
+
+.pip-media {
+  position: relative;
+  overflow: hidden;
+}
+
+@keyframes scan-sweep {
+  0% { top: -34%; }
+  100% { top: 100%; }
+}
+
+.stage-scanning .preview-wrap img,
+.pip-busy .pip-media img,
+.pip-busy .pip-media video {
+  filter: saturate(1.15) contrast(1.05);
+  transition: filter 0.3s ease;
+}
