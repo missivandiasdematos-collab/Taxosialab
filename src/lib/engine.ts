@@ -224,6 +224,9 @@ export interface AnalyzeInput {
   reading?: ChartReading;
   /** Duração da operação (30s/1m/5m) — padrão 1m. NÃO é o tempo gráfico. */
   duracao?: DuracaoOp;
+  /** Perfil REAL do usuário (derivado do diário): famílias que ele mais
+   *  acerta por duração — o motor prioriza o que funciona para ELE. */
+  perfis?: Array<{ family: string; duracao: string; n: number; weightedWinRate: number }>;
 }
 
 export interface AnalyzeOutput {
@@ -1652,15 +1655,42 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     };
     return FIT[cls][d];
   };
+  /* FIT PERSONALIZADO (rodada 15): as SUAS operações reais ensinam o motor —
+     famílias que você acerta de verdade (nota ponderada, n ≥ 3) ganham
+     prioridade na seleção da estratégia para aquela duração. */
+  const famSimples = (name: string): string => {
+    if (/varredura|turtle|spring|upthrust/.test(name)) return "falha de rompimento";
+    if (/martelo|estrela|rejeição de|corpo com corpo|pin bar/.test(name)) return "rejeição em zona";
+    if (/engolimento|outside/.test(name)) return "absorção (engolimento)";
+    if (/corvos|soldados|harami|continuação|entrega futura|retração à média|inside|acúmulo|momento|comando/.test(name))
+      return "continuação com o fluxo";
+    if (/fechamento na borda|RSI|estacado|3 pra 1|descanso/.test(name)) return "reversão à média (range)";
+    if (/W \(|M \(|3º toque/.test(name)) return "zonas e estrutura (toques)";
+    return "price action combinado";
+  };
+  const seuFit = (name: string, d: DuracaoOp): number => {
+    if (!input.perfis?.length) return 0;
+    const fam = famSimples(name);
+    const p = input.perfis.find(
+      (pf) => pf.family === fam && (pf.duracao === d || pf.duracao === "todas") && pf.n >= 3,
+    );
+    if (!p) return 0;
+    // bônus limitado: o que você acerta DE VERDADE vem primeiro
+    return p.weightedWinRate >= 0.65 ? 0.1 : p.weightedWinRate <= 0.35 ? -0.08 : 0;
+  };
   const melhorPara = (d: DuracaoOp): { nome: string; clareza: number } => {
     const pool = sideHits.length ? sideHits : hits;
     if (!pool.length) return { nome: "—", clareza: 0 };
-    const top = pool.reduce((a2, b2) =>
-      clarityOf(b2) * durFit(b2.name, d) >= clarityOf(a2) * durFit(a2.name, d) ? b2 : a2,
-    );
+    const score = (h2: { name: string; dir: number; weight: number }) =>
+      clarityOf(h2) * (durFit(h2.name, d) + seuFit(h2.name, d));
+    const top = pool.reduce((a2, b2) => (score(b2) >= score(a2) ? b2 : a2));
     const base = clarityOf(top);
     const clareza = Math.round(
-      clamp(ACERTO_POR_DURACAO[d] + (base - 70) * 0.55 + (durFit(top.name, d) - 1) * 22, 35, 97),
+      clamp(
+        ACERTO_POR_DURACAO[d] + (base - 70) * 0.55 + (durFit(top.name, d) - 1) * 22 + seuFit(top.name, d) * 30,
+        35,
+        97,
+      ),
     );
     return { nome: top.name, clareza };
   };

@@ -2552,3 +2552,65 @@ img {
     animation: none;
   }
 }
+
+
+/* simulador de operações (rodada 15) — treino com o histórico real */
+.sim-box {
+  margin-top: 12px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(192, 132, 252, 0.35);
+  background: rgba(88, 28, 135, 0.12);
+}
+
+.sim-btn {
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid #c084fc;
+  background: rgba(192, 132, 252, 0.18);
+  color: #f3e8ff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.sim-btn:hover:not(:disabled) {
+  background: rgba(192, 132, 252, 0.3);
+  box-shadow: 0 0 16px rgba(192, 132, 252, 0.4);
+}
+
+.sim-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sim-hint {
+  font-size: 10px;
+  color: #94a3b8;
+  margin: 6px 0 0;
+  line-height: 1.4;
+}
+
+.sim-result {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.3);
+}
+
+.sim-line {
+  font-size: 11px;
+  color: #cbd5e1;
+  margin: 4px 0;
+  line-height: 1.45;
+}
+
+.sim-line strong {
+  color: #e9d5ff;
+}
+
+.sim-rules {
+  color: #a7f3d0;
+}

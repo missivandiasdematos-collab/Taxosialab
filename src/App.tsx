@@ -11,6 +11,7 @@ import { ToastHost, type Toast } from "./components/ToastHost";
 import { PipPanel, type PipSnapshot } from "./components/PipPanel";
 import { getDocumentPip, openPipWindow, openVideoPip, supportsVideoPip } from "./lib/pip";
 import { analyzePrint, type DuracaoOp, type JournalEntry, type LearningRule, type Sinal } from "./lib/engine";
+import { profilesFromJournal } from "./lib/simulator";
 import { mergeAutoRules } from "./lib/learning";
 import { formatClock } from "./lib/time";
 import { speak } from "./lib/speech";
@@ -447,6 +448,7 @@ export function App() {
                 imageQuality: data.metrics.quality,
                 rules,
                 duracao,
+                perfis: profilesFromJournal(journal),
               });
               report = out.report;
             } catch {
@@ -483,7 +485,7 @@ export function App() {
       };
       timerRef.current = window.setTimeout(tick, 360);
     },
-    [activeAsset, timeZone, use24h, rules, pushToast, speechMuted, duracao],
+    [activeAsset, timeZone, use24h, rules, pushToast, speechMuted, duracao, journal],
   );
 
   const startAnalysis = useCallback(async () => {
@@ -630,6 +632,10 @@ export function App() {
           <EvolutionPanel
             entries={journal}
             rules={rules}
+            onSimRules={(simRules) => {
+              setRules((prev) => [...simRules, ...prev.filter((r) => !r.id.startsWith("sim-"))]);
+              pushToast("Treino concluído — regras simuladas aplicadas ao motor.", "success");
+            }}
             onClear={() => {
               setJournal([]);
               setRules([]);

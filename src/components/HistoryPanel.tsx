@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { BookOpen, History, ScrollText, Trash2 } from "lucide-react";
 import type { AnalysisRecord } from "../lib/analysis";
 import type { JournalEntry, LearningRule } from "../lib/engine";
 import { formatHistoryTime } from "../lib/time";
 import { deriveStrategyStats } from "../lib/learning";
+import { simulateOperations, type SimResult } from "../lib/simulator";
 
 interface HistoryPanelProps {
   items: AnalysisRecord[];
@@ -69,10 +71,31 @@ interface EvolutionPanelProps {
   entries: JournalEntry[];
   rules: LearningRule[];
   onClear: () => void;
+  /** recebe as regras simuladas derivadas do treino com o seu histórico */
+  onSimRules: (rules: LearningRule[]) => void;
 }
 
-export function EvolutionPanel({ entries, rules, onClear }: EvolutionPanelProps) {
+export function EvolutionPanel({ entries, rules, onClear, onSimRules }: EvolutionPanelProps) {
   const famStats = deriveStrategyStats(entries).filter((s) => s.n >= 2);
+  const [sim, setSim] = useState<SimResult | null>(null);
+  const [simBusy, setSimBusy] = useState(false);
+
+  // treino: simula operações parecidas com as SUAS e deriva regras
+  const runSim = () => {
+    if (simBusy) return;
+    setSimBusy(true);
+    // deixa o botão respirar antes do cálculo (≈300ms)
+    window.setTimeout(() => {
+      try {
+        const res = simulateOperations(entries, { total: 1500 });
+        setSim(res);
+        onSimRules(res.rules);
+      } finally {
+        setSimBusy(false);
+      }
+    }, 30);
+  };
+
   return (
     <section className="side-card">
       <div className="hist-head">
@@ -125,6 +148,39 @@ export function EvolutionPanel({ entries, rules, onClear }: EvolutionPanelProps)
         </div>
       )}
 
+      {/* simulador de operações: treina o motor com o SEU histórico */}
+      <div className="sim-box">
+        <button type="button" className="sim-btn" onClick={runSim} disabled={simBusy || entries.length === 0}>
+          🧠 {simBusy ? "Simulando operações..." : "Simular & treinar com meu histórico"}
+        </button>
+        {entries.length === 0 && (
+          <p className="sim-hint">Marque WIN/LOSS nas suas operações primeiro — o simulador treina em cima delas.</p>
+        )}
+        {sim && (
+          <div className="sim-result">
+            <p className="sim-line">
+              <strong>{sim.total} operações simuladas</strong> com base nas suas {entries.length} reais · {sim.signals} sinais gerados
+            </p>
+            <p className="sim-line">
+              acerto do motor nas simulações — 30s: <strong>{Math.round((sim.acerto["30s"].rate || 0) * 100)}%</strong>
+              {" · "}1min: <strong>{Math.round((sim.acerto["1m"].rate || 0) * 100)}%</strong>
+              {" · "}5min: <strong>{Math.round((sim.acerto["5m"].rate || 0) * 100)}%</strong>
+            </p>
+            {sim.porPerfil.slice(0, 3).map((p) => (
+              <p className="sim-line" key={p.family + p.duracao}>
+                {p.family} ({p.duracao}): <strong>{p.wins}/{p.n} = {Math.round(p.rate * 100)}%</strong>
+              </p>
+            ))}
+            <p className="sim-line sim-rules">
+              {sim.rules.length > 0
+                ? `✅ ${sim.rules.length} regras simuladas aplicadas ao motor`
+                : "Sem regras novas — desempenho equilibrado nos seus cenários"}
+            </p>
+            <p className="sim-hint">Gráficos sintéticos com desfecho real à frente (25% dos padrões falham, como no mercado).</p>
+          </div>
+        )}
+      </div>
+
       {rules.length > 0 && (
         <div className="rules-box">
           <div className="side-card-title">
@@ -137,7 +193,8 @@ export function EvolutionPanel({ entries, rules, onClear }: EvolutionPanelProps)
                 {rule.text}{" "}
                 <em>
                   ({rule.trigger}, {rule.delta > 0 ? "+" : ""}
-                  {rule.delta})
+                  {rule.delta}
+                  {rule.duracao && rule.duracao !== "todas" ? `, ${rule.duracao}` : ""})
                 </em>
               </li>
             ))}
