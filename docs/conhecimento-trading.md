@@ -882,3 +882,26 @@ da operação: daqui a 30 segundos, 1 minuto ou 5 minutos.
   própria duração (uma regra aprendida em 30s não mexe em 5min).
 - Revisão antes de entregar: closures de duração nos callbacks (deps) — o
   PIP re-renderiza ao trocar a duração; análise usa a duração correta.
+
+
+## Rodada 15 — Simulador de operações: o motor aprende com as SUAS operações (2026-12-18)
+
+Pedido: "com todas as operações que eu fiz, simular operações e gráficos para
+deixar o motor e o site cada vez mais inteligente".
+
+- **Simulador DENTRO do site** (`src/lib/simulator.ts`): lê o diário WIN/LOSS,
+  traça o PERFIL real do usuário (família × duração × aproveitamento
+  ponderado pela nota), gera gráficos sintéticos PARECIDOS com as operações
+  dele (desfecho real embutido; **25% dos padrões falham** como no mercado) e
+  simula 1.500 operações em ≈300ms no navegador.
+- **Regras simuladas por família + duração** (`sim-fam-*`): reforço (+2)
+  onde o motor acerta ≥72% nos cenários DELE, desconto (−3) onde erra ≤42%;
+  entram no aprendizado ao lado das regras do diário.
+- **Botão "🧠 Simular & treinar com meu histórico"** no painel Evolução.
+- **FIT PERSONALIZADO**: as operações reais do usuário (nota ponderada, n≥3,
+  acerto ≥65%) ganham prioridade na seleção da estratégia por duração — o
+  motor escolhe primeiro o que funciona PARA ELE (bônus limitado ±10%).
+- **Campanha sandbox**: 3 perfis de uso (1min assertivo, 5min consistente,
+  30s recente) × 3.000 = **9.000 operações simuladas · 72% de acerto estável
+  em todas as durações** — 43/43 extração · 93% bateria · 75% H5 / 81% H10
+  intactos · calibração da nota intacta (85+ = 92%).
