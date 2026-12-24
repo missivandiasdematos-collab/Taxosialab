@@ -923,3 +923,15 @@ Pedido: focar no design — coisas em 3D, animações, "um dragão tatuado".
   roxa, hover em badges/pills/itens do histórico, media query mobile para o
   dragão, `prefers-reduced-motion` respeitado.
 - Motor intocado: 43/43 extração · bateria 93% · build limpo.
+
+
+## Rodada 17 — Fundo vórtice animado (imagem do usuário) (2026-12-24)
+
+- GIF animado do usuário (500×500, 24 frames, vórtice com raios) virou o
+  FUNDO do site (public/bg-vortex.gif): centrado e grande (até 1500px), máscara
+  radial dissolvendo as bordas no escuro, vinheta + tom roxo por cima para
+  manter a leitura dos painéis, respiração suave (16s) e fade ao alternar.
+- **Chave "Fundo vórtice" nas Configurações** (padrão LIGADO, persistida em
+  taxosia:vortex) — desliga com um clique se atrapalhar.
+- Com o vórtice ligado, os orbs ficam discretos e os painéis ganham mais
+  opacidade (leitura em primeiro lugar).
