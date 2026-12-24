@@ -905,3 +905,21 @@ deixar o motor e o site cada vez mais inteligente".
   30s recente) × 3.000 = **9.000 operações simuladas · 72% de acerto estável
   em todas as durações** — 43/43 extração · 93% bateria · 75% H5 / 81% H10
   intactos · calibração da nota intacta (85+ = 92%).
+
+
+## Rodada 16 — Design 3D, animações e o dragão tatuado (2026-12-24)
+
+Pedido: focar no design — coisas em 3D, animações, "um dragão tatuado".
+
+- **Dragão tatuado neon roxo** gerado (public/dragon.png): marca no header,
+  mascote flutuando em 3D no herói do sinal e mini-dragão no Painel PIP.
+- **3D**: inclinação suave dos cards no hover (perspective + rotateX/Y),
+  dragão com rotação 3D e flutuação, botões com pressão física.
+- **Animações**: aurora deriva no fundo (22s), entrada fade-up 3D dos
+  painéis, pulso neon COMPRA (verde) / VENDA (vermelho), brilho correndo na
+  barra de clareza, **scanner neon varrendo o gráfico durante a análise**
+  (workspace + PIP).
+- **Acabamento**: glassmorphism nos painéis, scrollbar neon fina, seleção
+  roxa, hover em badges/pills/itens do histórico, media query mobile para o
+  dragão, `prefers-reduced-motion` respeitado.
+- Motor intocado: 43/43 extração · bateria 93% · build limpo.
