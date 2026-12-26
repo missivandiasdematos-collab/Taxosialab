@@ -131,6 +131,8 @@ function FeedbackForm({ disabled, onFeedback }: FeedbackFormProps) {
 
 interface VerdictCardProps {
   record: AnalysisRecord;
+  /** de onde vem o % de acerto base: CSV real do usuário ou a tabela de fábrica */
+  calibFonte?: "real" | "fabrica";
   /** troca a duração da operação selecionada (30s/1m/5m) */
   onDuracao?: (d: "30s" | "1m" | "5m") => void;
   feedbackDone: boolean;
@@ -141,7 +143,7 @@ interface VerdictCardProps {
   }) => void;
 }
 
-export function VerdictCard({ record, feedbackDone, onFeedback, onDuracao }: VerdictCardProps) {
+export function VerdictCard({ record, feedbackDone, onFeedback, onDuracao, calibFonte }: VerdictCardProps) {
   const r: JarvisReport | null = record.report;
   if (!r) return null;
 
@@ -243,6 +245,18 @@ export function VerdictCard({ record, feedbackDone, onFeedback, onDuracao }: Ver
                 <div className="clarity-fill" style={{ width: `${clarity}%` }} />
                 <span className="clarity-label">clareza {clarity}%</span>
               </div>
+              {calibFonte && (
+                <span
+                  className={`hero-calib ${calibFonte === "real" ? "is-real" : ""}`}
+                  title={
+                    calibFonte === "real"
+                      ? "O % de acerto base desta clareza foi medido no seu CSV de candles reais."
+                      : "Clareza calibrada com a tabela de fábrica (cenários sintéticos). Importe um CSV de candles reais para recalibrar."
+                  }
+                >
+                  {calibFonte === "real" ? "calibrado: dados reais" : "calibração de fábrica"}
+                </span>
+              )}
             </>
           ) : (
             <span className="hero-strat-name">🚫 Sem estratégia clara — o gráfico mostra que não é bom operar</span>

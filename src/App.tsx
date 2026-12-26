@@ -5,12 +5,20 @@ import { Header } from "./components/Header";
 import { Sidebar } from "./components/Sidebar";
 import { Workspace, type ImageInfo, type Stage } from "./components/Workspace";
 import { VerdictCard } from "./components/VerdictCard";
+import { RealBacktest, type CalibracaoReal } from "./components/RealBacktest";
 import { HistoryPanel, EvolutionPanel } from "./components/HistoryPanel";
 import { SettingsDrawer } from "./components/SettingsDrawer";
 import { ToastHost, type Toast } from "./components/ToastHost";
 import { PipPanel, type PipSnapshot } from "./components/PipPanel";
 import { getDocumentPip, openPipWindow, openVideoPip, supportsVideoPip } from "./lib/pip";
-import { analyzePrint, type DuracaoOp, type JournalEntry, type LearningRule, type Sinal } from "./lib/engine";
+import {
+  analyzePrint,
+  DURACOES,
+  type DuracaoOp,
+  type JournalEntry,
+  type LearningRule,
+  type Sinal,
+} from "./lib/engine";
 import { profilesFromJournal } from "./lib/simulator";
 import { mergeAutoRules } from "./lib/learning";
 import { formatClock } from "./lib/time";
@@ -62,6 +70,36 @@ export function App() {
   );
   const [use24h, setUse24h] = useState(() => localStorage.getItem("taxosia:24h") !== "false");
   const [neonFx, setNeonFx] = useState(() => localStorage.getItem("taxosia:fx") !== "false");
+  /* calibração medida em dados REAIS do usuário (backtest de CSV) */
+  const [calibReal, setCalibReal] = useState<CalibracaoReal | null>(() => {
+    try {
+      const c = JSON.parse(localStorage.getItem("taxosia:calib") ?? "null") as CalibracaoReal | null;
+      // só aceita calibração completa — lixo no localStorage não pode virar acerto 0%
+      const ok =
+        c &&
+        typeof c.nome === "string" &&
+        c.acerto &&
+        DURACOES.every(
+          (d) => typeof c.acerto[d] === "number" && c.acerto[d] > 10 && c.acerto[d] < 100,
+        );
+      if (ok && c.plano) {
+        // plano salvo só vale se cada duração tiver números coerentes
+        for (const d of DURACOES) {
+          const p = c.plano[d];
+          if (!p) continue;
+          const valido =
+            typeof p.stopAtr === "number" &&
+            typeof p.alvoAtr === "number" &&
+            typeof p.expR === "number" &&
+            typeof p.alvoTaxa === "number";
+          if (!valido) delete c.plano[d];
+        }
+      }
+      return ok ? c : null;
+    } catch {
+      return null;
+    }
+  });
   /* fundo vórtice animado (imagem do usuário) — liga/desliga nas Configurações */
   const [vortexBg, setVortexBg] = useState(() => localStorage.getItem("taxosia:vortex") !== "false");
 
@@ -148,6 +186,10 @@ export function App() {
   useEffect(() => localStorage.setItem("taxosia:24h", String(use24h)), [use24h]);
   useEffect(() => localStorage.setItem("taxosia:fx", String(neonFx)), [neonFx]);
   useEffect(() => localStorage.setItem("taxosia:vortex", String(vortexBg)), [vortexBg]);
+  useEffect(() => {
+    if (calibReal) localStorage.setItem("taxosia:calib", JSON.stringify(calibReal));
+    else localStorage.removeItem("taxosia:calib");
+  }, [calibReal]);
   useEffect(() => localStorage.setItem("taxosia:rules", JSON.stringify(rules)), [rules]);
   useEffect(() => localStorage.setItem("taxosia:journal", JSON.stringify(journal.slice(0, 60))), [journal]);
   useEffect(() => localStorage.setItem("taxosia:speech", speechMuted ? "off" : "on"), [speechMuted]);
@@ -453,6 +495,8 @@ export function App() {
                 rules,
                 duracao,
                 perfis: profilesFromJournal(journal),
+                acertoBase: calibReal ? { ...calibReal.acerto } : undefined,
+                planoReal: calibReal?.plano,
               });
               report = out.report;
             } catch {
@@ -489,7 +533,7 @@ export function App() {
       };
       timerRef.current = window.setTimeout(tick, 360);
     },
-    [activeAsset, timeZone, use24h, rules, pushToast, speechMuted, duracao, journal],
+    [activeAsset, timeZone, use24h, rules, pushToast, speechMuted, duracao, journal, calibReal],
   );
 
   const startAnalysis = useCallback(async () => {
@@ -713,6 +757,8 @@ export function App() {
           onOpenPip={() => void openPip()}
         />
 
+        <RealBacktest calib={calibReal} onCalibrar={setCalibReal} onToast={pushToast} />
+
         {stage === "done" && result && (
           <div ref={resultRef} className="result-anchor">
             <VerdictCard
@@ -720,6 +766,7 @@ export function App() {
               feedbackDone={!!feedbackDone[result.id]}
               onFeedback={handleFeedback}
               onDuracao={setDuracao}
+              calibFonte={calibReal ? "real" : "fabrica"}
             />
           </div>
         )}

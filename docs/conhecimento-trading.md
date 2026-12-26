@@ -1077,3 +1077,96 @@ no PIP e texto na estratégia copiada. `ENTRADA_CONFIRMADA` em `src/lib/plano.ts
 
 **Gates**: build ✓ · tsc limpo · **51/51** · bateria 305/320=95% · backtest 800
 cenários 516 sinais 65% · H5 77% · H10 83% · plano PASS.
+
+
+## Rodada 22 — Backtest com DADOS REAIS de mercado (CSV) (2026-12-26)
+
+**O problema (item 10 do backlog)**: tudo que o site prometia até aqui vinha de
+cenários **sintéticos**. Credibilidade exige o contrário: medir no mercado real,
+mesmo que o número seja pior. Escolha do usuário, feita de propósito.
+
+**Dados reais usados** (públicos, licença MIT / uso livre, em `scripts/data/`):
+| arquivo | mercado | candles | período |
+|---|---|---|---|
+| `EURUSD_H1_2017.csv` | forex intraday (H1) | 5.000 | 2017-04-19 → 2017-12-29 |
+| `AAPL_D1_2015.csv` | ação em diário | 506 | 2015-02-17 → 2017-02-16 |
+| `BTCUSD_M1_2012.csv` | cripto (barras mensais) | 156 | 2012-01-31 → 2024-12-31 |
+
+**Importador (`src/lib/realtest.ts`)** — lê o CSV do próprio usuário:
+- delimitador `;` `,` tab `|`; decimal com vírgula (`46,85`) ou ponto;
+- cabeçalho PT/EN (`data`, `abertura`, `máxima`, `mínima`, `fechamento`, `open`…)
+  inclusive com prefixo de ticker (`AAPL.Open`) e 1ª coluna **sem nome**
+  (Binance/TradingView/backtesting.py);
+- data ISO, `DD/MM/YYYY`, `DD/MM/YYYY HH:MM` ou epoch (s/ms), ou duas colunas
+  data+hora; sem coluna de data usa a **ordem das linhas** (e o site diz isso na
+  tela — nunca inventa período);
+- ignora linhas inválidas, corrige pavio invertido (high<low), deduplica e ordena;
+  exige ≥ 60 candles.
+
+**Medição** (mesma metodologia do sintético: horizonte 3/5/10 candles, margem
+0,15 ATR, janela de 40 candles, passo automático, máx. 4.000 janelas):
+
+| duração | acerto REAL (3 mercados) | acerto SINTÉTICO (antes) | diferença |
+|---|---|---|---|
+| 30 s | **42,5%** (593/1.396) | 67,8% | −25,3 pts |
+| 1 min | **45,8%** (639/1.396) | 74,8% | −29,0 pts |
+| 5 min | **48,1%** (671/1.396) | 81,4% | −33,3 pts |
+
+Por mercado:
+| mercado | sinais | 30 s | 1 min | 5 min | plano medido (30 s) |
+|---|---|---|---|---|---|
+| EURUSD H1 | 1.149 | 41,3% | 44,9% | 46,8% | stop 1,3×ATR · alvo 2,6×ATR (1:2) → 46,0% alvo · 22,8% stop · **+0,007R** |
+| AAPL D1 | 203 | 45,3% | 48,3% | 52,2% | stop 1,0×ATR · alvo 2,5×ATR (1:2,5) → 46,8% alvo · 31,0% stop · **+0,119R** |
+| BTCUSD mensal | 44 | 59,1% | 56,8% | 61,4% | poucos sinais p/ plano |
+
+Recusa em dados reais: EURUSD 50,0% de sinal (1.151 recusas em 2.300 janelas),
+AAPL 44,5%, BTC 41,5% — o "não operar" aparece na mesma proporção de antes.
+
+**Achado 1 — a direção sozinha é ~moeda; o que dá vantagem é a margem.**
+No EURUSD a base de alta do mercado é 50,1% e o sinal entrega 48,8 / 49,5 / 50,7%
+(30 s / 1 min / 5 min) — **sem vantagem direcional**. Com a margem de 0,15 ATR
+(que é o que o plano opera) cai para 41,3 / 44,9 / 46,8%. Ou seja: a vantagem
+medida vem do **tamanho do movimento relativo ao ATR**, não de acertar o lado.
+AAPL: base 49,3% → 50,2/51,2/55,7%. BTC: base 57,5% → 61,4/56,8/61,4%.
+
+**Achado 2 — perfis de horizonte dependem da volatilidade.**
+No EURUSD H1 (volatilidade baixa) o acerto **cai** conforme o horizonte cresce
+(41,3 → 46,8); em AAPL/BTC (volatilidade alta) **sobe** (45,3 → 52,2 e 59,1 →
+61,4). Coerente com "movimento em ATR": em ativo calmo o preço demora a andar
+0,15 ATR; em ativo volátil, 10 candles quase sempre andam.
+
+**Achado 3 — o filtro de confirmação da rodada 21 tem viés.**
+Em dados reais a entrada confirmada **não** melhora a taxa de direção de forma
+geral: EURUSD 5 min **49,1% confirmada vs 50,7% na hora** (n=562; negadas: 41,2%
+de direção, 35,2% de margem), AAPL 5 min 62,4% vs 55,7% (n=93). O ganho real e
+consistente é na **margem**: +4,6 a +5,2 pts em 30 s/1 min e +2,2 pts em 5 min.
+→ Decisão: a confirmação **continua obrigatória como exigência de qualidade**
+(corta a cauda ruim — os sinais negados têm 35% de margem), mas o site **não
+promete +9 pts de acerto** em dados reais.
+
+**O que entrou no site**
+- Painel **"Backtest com dados reais (CSV)"** (colapsável, `.rp-*`) na tela
+  principal: escolher CSV → "Rodar medição" (roda no navegador, ~40 ms de respiro
+  de UI) → janelas, taxa de sinal, recusa, período, tabela de acerto + plano por
+  duração e famílias medidas nos dados do usuário.
+- **"Usar como calibração"**: grava `{nome, acerto:{30s,1m,5m}, plano, sinais}`
+  no `localStorage` (`taxosia:calib`), validado na leitura (lixo não vira acerto 0%).
+- A clareza exibida passa a usar o **acerto real** como base
+  (`acertoBase` no `engine.ts`): 68/75/81 de fábrica → 42,5/45,8/48,1 medidos, o
+  que puxa a clareza para baixo (com o piso de 35% do motor). O veredito mostra a
+  origem: **"calibrado: dados reais"** ou **"calibração de fábrica"**.
+- O **plano** também passa a ser o medido no CSV (`planoReal` → `planoDeOperacao`):
+  stop/alvo/R:R e expectativa do usuário, com o texto dizendo *"medido nos SEUS
+  dados reais"* e exibindo expectativa negativa quando for negativa (`−0,04R`),
+  em vez de esconder o número.
+
+**Conclusão honesta**: em dados reais o motor entrega 42–48% com margem de
+0,15 ATR e expectativa de +0,01R a +0,12R por operação — muito abaixo dos
+65–83% sintéticos. O site agora **diz isso com o arquivo do usuário na mão**,
+em vez de prometer. O próximo passo natural (a medir) é usar essa base real para
+decidir o que fazer nos mercados onde a expectativa medida é ~0.
+
+**Gates**: `tsc` limpo · build ✓ · 51/51 · reconhecimento 305/320 = 95% ·
+backtest sintético 800 cenários: 516 sinais (65%) · H5 77% · H10 83% ·
+`npm run test:real` PASSOU (1.396 sinais reais + plano real chegando ao veredito) ·
+plano PASS.

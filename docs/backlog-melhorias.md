@@ -110,12 +110,20 @@ de acerto quando a direção do gráfico maior confirma a do menor.
 
 ---
 
-## 10. Backtest com dados reais de mercado 🔴
+## 10. Backtest com dados reais de mercado ✅ FEITO (rodada 22)
 **Problema**: toda a calibração (clareza 68/75/81%, plano +0,5R/+0,9R) é medida em
 **cenários sintéticos** — é honesto, mas não é o mercado real.
 **Ganho**: a maior melhoria de credibilidade do site: importar CSV de candles reais
 (M1/M5) e recalibrar clareza, plano e stop com dados de verdade.
 **Como**: leitor de CSV → mesmo motor → mesmo script de medição.
+
+**FEITO (2026-12-26)**: importador de CSV no site (`src/lib/realtest.ts` +
+painel "Backtest com dados reais") e medição em 3 mercados reais (1.396 sinais):
+**30 s 42,5% · 1 min 45,8% · 5 min 48,1%** com margem de 0,15 ATR — muito abaixo
+dos 65–83% sintéticos. Plano real: +0,007R (EURUSD) a +0,119R (AAPL) por operação.
+A clareza passa a usar o acerto real e o plano de execução passa a ser o medido no
+CSV do usuário, com a origem ("dados reais" vs "fábrica") visível no veredito.
+Detalhes na rodada 22 de `docs/conhecimento-trading.md`.
 
 ---
 

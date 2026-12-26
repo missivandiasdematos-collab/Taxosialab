@@ -8,7 +8,7 @@
    ============================================================ */
 
 import { computeIndicators, extractCandles, type Candle, type ChartReading } from "./chart";
-import { planoDeOperacao, type PlanoOperacao } from "./plano";
+import { planoDeOperacao, type PlanoMedido, type PlanoOperacao } from "./plano";
 
 export type Sinal = "COMPRA" | "VENDA" | "SEM ENTRADA";
 
@@ -230,6 +230,11 @@ export interface AnalyzeInput {
   /** Perfil REAL do usuário (derivado do diário): famílias que ele mais
    *  acerta por duração — o motor prioriza o que funciona para ELE. */
   perfis?: Array<{ family: string; duracao: string; n: number; weightedWinRate: number }>;
+  /** Acerto MEDIDO em dados reais do usuário (backtest de CSV), por duração.
+   *  Quando presente, substitui a calibração sintética na clareza. */
+  acertoBase?: Partial<Record<DuracaoOp, number>>;
+  /** plano medido em dados reais do usuário (rodada 22) — substitui o de fábrica */
+  planoReal?: Partial<Record<DuracaoOp, PlanoMedido>>;
 }
 
 export interface AnalyzeOutput {
@@ -1690,7 +1695,10 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     const base = clarityOf(top);
     const clareza = Math.round(
       clamp(
-        ACERTO_POR_DURACAO[d] + (base - 70) * 0.55 + (durFit(top.name, d) - 1) * 22 + seuFit(top.name, d) * 30,
+        (input.acertoBase?.[d] ?? ACERTO_POR_DURACAO[d]) +
+          (base - 70) * 0.55 +
+          (durFit(top.name, d) - 1) * 22 +
+          seuFit(top.name, d) * 30,
         35,
         97,
       ),
@@ -1724,7 +1732,7 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   };
 
   /* plano de execução medido (stop/alvo/R:R) — só existe quando há operação */
-  const plano = planoDeOperacao(sinal, duracao, candles);
+  const plano = planoDeOperacao(sinal, duracao, candles, input.planoReal?.[duracao]);
   const planoTexto = plano ? ` Plano de execução: ${plano.resumo}. ${plano.entrada} ${plano.gestao}` : "";
 
   const estrategia =

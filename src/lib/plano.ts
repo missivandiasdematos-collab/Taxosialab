@@ -109,9 +109,11 @@ export function planoDeOperacao(
   sinal: Sinal,
   duracao: DuracaoOp,
   candles?: Candle[],
+  /** plano medido em dados REAIS do usuário (rodada 22) — substitui o de fábrica */
+  medido?: PlanoMedido,
 ): PlanoOperacao | null {
   if (sinal === "SEM ENTRADA") return null;
-  const m = PLANO_MEDIDO[duracao];
+  const m = medido ?? PLANO_MEDIDO[duracao];
 
   let stopPctRange: number | null = null;
   let alvoPctRange: number | null = null;
@@ -131,11 +133,16 @@ export function planoDeOperacao(
   }
 
   const pct = (v: number) => `${num(v * 100)}% do range`;
+  // expectativa pode ser negativa quando medida no mercado real — nunca "esconder" o sinal
+  const expR = `${m.expR >= 0 ? "+" : "−"}${Math.abs(m.expR).toFixed(2).replace(".", ",")}R`;
+  // de onde vêm as taxas: dado REAL do usuário ou a medição de fábrica
+  const fonte = medido ? " nos SEUS dados reais" : "";
+  const taxaAlvo = `${num(m.alvoTaxa)}%`;
 
   const resumo =
     m.modo === "alvo"
-      ? `stop ${num(m.stopAtr!)}×ATR${stopPctRange !== null ? ` (${pct(stopPctRange)})` : ""} · alvo ${num(m.alvoAtr!)}×ATR${alvoPctRange !== null ? ` (${pct(alvoPctRange)})` : ""} · R:R 1:${m.rr} — medido: alvo ${m.alvoTaxa}% · stop ${m.stopOut}% · +${m.expR.toFixed(2).replace(".", ",")}R por operação`
-      : `saída no fim da operação · sem stop fixo (medido: stop dentro de ${duracao} corta ganhadores) · +${m.expR.toFixed(2).replace(".", ",")}R por operação`;
+      ? `stop ${num(m.stopAtr!)}×ATR${stopPctRange !== null ? ` (${pct(stopPctRange)})` : ""} · alvo ${num(m.alvoAtr!)}×ATR${alvoPctRange !== null ? ` (${pct(alvoPctRange)})` : ""} · R:R 1:${m.rr} — medido${fonte}: alvo ${taxaAlvo} · stop ${num(m.stopOut)}% · ${expR} por operação`
+      : `saída no fim da operação · sem stop fixo (medido${fonte}: stop dentro de ${duracao} corta ganhadores) · ${expR} por operação`;
 
   const conf = ENTRADA_CONFIRMADA[duracao];
   const ganho = conf.taxa - conf.semConfirmacao;

@@ -3940,3 +3940,316 @@ img {
     align-items: baseline;
   }
 }
+
+
+/* ============================================================
+   RODADA 22 · BACKTEST COM DADOS REAIS (importar CSV do usuário)
+   ============================================================ */
+
+.rp-card {
+  margin: 14px 0 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: rgba(14, 7, 28, 0.72);
+  overflow: hidden;
+}
+
+.rp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.rp-head:hover {
+  background: rgba(124, 58, 237, 0.08);
+}
+
+.rp-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--purple-3);
+}
+
+.rp-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rp-calib-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  background: rgba(52, 211, 153, 0.12);
+  color: #6ee7b7;
+  font-size: 10px;
+  font-weight: 600;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-chevron {
+  color: var(--muted-2);
+  transition: transform 0.2s ease;
+}
+
+.rp-chevron.open {
+  transform: rotate(180deg);
+}
+
+.rp-body {
+  padding: 0 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rp-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.rp-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.rp-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(24, 12, 46, 0.8);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.18s ease;
+}
+
+.rp-btn:hover:not(:disabled) {
+  border-color: var(--line-bright);
+  box-shadow: var(--glow-sm);
+}
+
+.rp-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rp-btn-primary {
+  border-color: rgba(192, 132, 252, 0.5);
+  background: linear-gradient(150deg, var(--purple), var(--purple-2));
+  color: #fff;
+}
+
+.rp-calib {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(52, 211, 153, 0.32);
+  background: rgba(52, 211, 153, 0.08);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.rp-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted-2);
+  font-size: 11px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.rp-link:hover {
+  color: var(--text);
+}
+
+.rp-info,
+.rp-erro {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.rp-erro {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(251, 113, 133, 0.4);
+  background: rgba(251, 113, 133, 0.1);
+  color: #fda4af;
+}
+
+.rp-results {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.rp-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.rp-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: rgba(12, 5, 24, 0.6);
+  min-width: 0;
+}
+
+.rp-stat small {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--muted-2);
+}
+
+.rp-stat strong {
+  font-family: var(--font-display);
+  font-size: 13px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rp-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.rp-table {
+  width: 100%;
+  min-width: 380px;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-table th {
+  text-align: left;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--muted-2);
+  font-weight: 600;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rp-table td {
+  padding: 6px;
+  border-bottom: 1px dashed var(--line);
+  color: var(--muted);
+  vertical-align: top;
+}
+
+.rp-table td strong {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 13px;
+}
+
+.rp-table td small {
+  color: var(--muted-2);
+  font-size: 10.5px;
+}
+
+.rp-fam {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.rp-fam strong {
+  color: var(--purple-3);
+}
+
+.rp-note {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--muted-2);
+}
+
+@media (max-width: 720px) {
+  .rp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rp-table td,
+  .rp-table th {
+    font-size: 11px;
+  }
+}
+
+/* R22 · origem da calibração junto da clareza */
+.hero-calib {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(12, 5, 24, 0.6);
+  color: var(--muted-2);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.hero-calib.is-real {
+  border-color: rgba(52, 211, 153, 0.42);
+  background: rgba(52, 211, 153, 0.1);
+  color: #6ee7b7;
+}
