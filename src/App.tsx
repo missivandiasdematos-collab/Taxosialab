@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { X, Zap } from "lucide-react";
-import { Header, BrandMark } from "./components/Header";
+import { Header } from "./components/Header";
 import { Sidebar } from "./components/Sidebar";
 import { Workspace, type ImageInfo, type Stage } from "./components/Workspace";
 import { VerdictCard } from "./components/VerdictCard";
@@ -593,6 +593,9 @@ export function App() {
 
   return (
     <div className={`app${neonFx ? "" : " no-glow"}${vortexBg ? " vortex-on" : ""}`}>
+      <a className="skip-link" href="#main-content">
+        Pular para o conteúdo
+      </a>
       <div className="bg-decor" aria-hidden="true">
         <div className="bg-grid" />
         <div className="orb orb-a" />
@@ -639,6 +642,7 @@ export function App() {
           <EvolutionPanel
             entries={journal}
             rules={rules}
+            timeZone={timeZone}
             onSimRules={(simRules) => {
               setRules((prev) => [...simRules, ...prev.filter((r) => !r.id.startsWith("sim-"))]);
               pushToast("Treino concluído — regras simuladas aplicadas ao motor.", "success");
@@ -673,7 +677,7 @@ export function App() {
         </aside>
       </div>
 
-      <main className="layout">
+      <main className="layout" id="main-content" tabIndex={-1}>
         <section className="hero">
           <span className="kicker">TAXOSIA LAB · LABORATÓRIO DE PRÉ-ANÁLISE</span>
           <h1 className="hero-title">
@@ -724,7 +728,15 @@ export function App() {
       <footer className="footer">
         <div className="footer-inner">
           <div className="footer-brand">
-            <BrandMark size={22} />
+            <img
+              src="/dragon-sm.webp"
+              alt=""
+              width={22}
+              height={22}
+              className="brand-dragon footer-dragon"
+              decoding="async"
+              aria-hidden="true"
+            />
             <span>Taxosia Lab © 2026</span>
           </div>
           <span className="footer-note">
@@ -759,7 +771,15 @@ export function App() {
 
       <div className={splashGone ? "splash gone" : "splash"} aria-hidden="true">
         <div className="splash-inner">
-          <BrandMark size={54} />
+          <img
+            src="/dragon.webp"
+            alt=""
+            width={72}
+            height={72}
+            className="splash-dragon"
+            decoding="async"
+            aria-hidden="true"
+          />
           <span className="splash-name">
             TAXOSIA<span className="brand-accent">LAB</span>
           </span>

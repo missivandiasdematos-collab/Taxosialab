@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Camera, Volume2, VolumeX, X, Zap } from "lucide-react";
 import { type Sinal, type DuracaoOp, DURACOES, DURACAO_LABEL } from "../lib/engine";
 import type { PlanoOperacao } from "../lib/plano";
+import { fmt1 as fmt } from "../lib/format";
 
 export interface PipSnapshot {
   stream: MediaStream | null;
@@ -46,9 +47,6 @@ const DUR_CURTO: Record<DuracaoOp, string> = { "30s": "30 SEG", "1m": "1 MIN", "
 const DUR_MINI: Record<DuracaoOp, string> = { "30s": "30s", "1m": "1m", "5m": "5m" };
 /** duração em linguagem corrida (usada na frase de previsão) */
 const DUR_FRASE: Record<DuracaoOp, string> = { "30s": "30s", "1m": "1 min", "5m": "5 min" };
-
-/** número curto no padrão brasileiro */
-const fmt = (v: number) => v.toFixed(1).replace(".", ",");
 
 const RING_R = 27;
 const RING_C = 2 * Math.PI * RING_R;
@@ -96,7 +94,15 @@ export function PipPanel({
       <div className="pip-head">
         <span className="pip-brand">
           <span className="pip-avatar">
-            <img src="/dragon.png" alt="" className="pip-dragon" aria-hidden="true" />
+            <img
+              src="/dragon-sm.webp"
+              alt=""
+              className="pip-dragon"
+              width={22}
+              height={22}
+              decoding="async"
+              aria-hidden="true"
+            />
           </span>
           <span className="pip-brand-text">
             <strong>TAXOSIA LAB</strong>

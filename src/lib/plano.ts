@@ -17,6 +17,7 @@
 
 import type { Candle } from "./chart";
 import type { DuracaoOp, Sinal } from "./engine";
+import { fmt1 } from "./format";
 
 export type PlanoModo = "alvo" | "tempo";
 
@@ -64,7 +65,7 @@ export const PLANO_MEDIDO: Record<DuracaoOp, PlanoMedido> = {
   "5m": { modo: "tempo", stopAtr: null, alvoAtr: null, rr: null, alvoTaxa: 0, stopOut: 0, expR: 1.758, n: 2348 },
 };
 
-const num = (v: number) => v.toFixed(1).replace(".", ",");
+const num = fmt1;
 
 /** ATR local (mesma definição do motor: média do true range recente). */
 function atrLocal(candles: Candle[], period = 10): number {

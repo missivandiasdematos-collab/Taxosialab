@@ -70,13 +70,18 @@ export function HistoryPanel({ items, timeZone, onClear, onSelect }: HistoryPane
 interface EvolutionPanelProps {
   entries: JournalEntry[];
   rules: LearningRule[];
+  /** fuso do usuário (antes o diário mostrava sempre America/Sao_Paulo) */
+  timeZone: string;
   onClear: () => void;
   /** recebe as regras simuladas derivadas do treino com o seu histórico */
   onSimRules: (rules: LearningRule[]) => void;
 }
 
-export function EvolutionPanel({ entries, rules, onClear, onSimRules }: EvolutionPanelProps) {
+export function EvolutionPanel({ entries, rules, timeZone, onClear, onSimRules }: EvolutionPanelProps) {
   const famStats = deriveStrategyStats(entries).filter((s) => s.n >= 2);
+  const wins = entries.filter((e) => e.outcome === "WIN").length;
+  const losses = entries.length - wins;
+  const acerto = Math.round((wins / Math.max(1, entries.length)) * 100);
   const [sim, setSim] = useState<SimResult | null>(null);
   const [simBusy, setSimBusy] = useState(false);
 
@@ -116,6 +121,26 @@ export function EvolutionPanel({ entries, rules, onClear, onSimRules }: Evolutio
           Após cada operação, registre WIN/LOSS no veredito. O que sobra vira aprendizado.
         </p>
       ) : (
+        <>
+          {/* resumo do diário — número + texto (nunca só cor) */}
+          <div className="evo-summary">
+            <span className="evo-stat evo-win">
+              <small>WIN</small>
+              <strong>{wins}</strong>
+            </span>
+            <span className="evo-stat evo-loss">
+              <small>LOSS</small>
+              <strong>{losses}</strong>
+            </span>
+            <span className="evo-stat evo-rate">
+              <small>ACERTO</small>
+              <strong>{acerto}%</strong>
+            </span>
+            <span className="evo-stat">
+              <small>REGISTROS</small>
+              <strong>{entries.length}</strong>
+            </span>
+          </div>
         <div className="hist-list">
           {entries.slice(0, 8).map((e) => (
             <div key={e.id} className="hist-item">
@@ -125,13 +150,14 @@ export function EvolutionPanel({ entries, rules, onClear, onSimRules }: Evolutio
                   {e.assetName} · {e.sinal} · nota {e.nota}
                 </span>
                 <span className="hist-sub">
-                  {formatHistoryTime(e.timestamp, "America/Sao_Paulo")}
+                  {formatHistoryTime(e.timestamp, timeZone)}
                   {e.note ? ` — ${e.note.slice(0, 48)}${e.note.length > 48 ? "…" : ""}` : ""}
                 </span>
               </div>
             </div>
           ))}
         </div>
+        </>
       )}
 
       {famStats.length > 0 && (

@@ -1,21 +1,5 @@
 import { Menu, PictureInPicture2, Settings2, X } from "lucide-react";
 
-export function BrandMark({ size = 34 }: { size?: number }) {
-  return (
-    <svg className="brand-mark" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <defs>
-        <linearGradient id="brand-g" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#c084fc" />
-          <stop offset="1" stopColor="#7c3aed" />
-        </linearGradient>
-      </defs>
-      <rect x="4" y="4" width="56" height="56" rx="15" fill="rgba(18,7,31,0.9)" stroke="url(#brand-g)" strokeWidth="3" />
-      <path d="M20 43V29M32 47V17M44 39V25" stroke="url(#brand-g)" strokeWidth="5" strokeLinecap="round" />
-      <circle cx="32" cy="17" r="3.4" fill="#e879f9" />
-    </svg>
-  );
-}
-
 interface HeaderProps {
   busy: boolean;
   menuOpen: boolean;
@@ -38,7 +22,15 @@ export function Header({ busy, menuOpen, onOpenSettings, onToggleSidebar, onOpen
         </button>
 
         <div className="brand">
-          <img src="/dragon.png" alt="" className="brand-dragon" aria-hidden="true" />
+          <img
+            src="/dragon-sm.webp"
+            alt=""
+            className="brand-dragon"
+            width={44}
+            height={44}
+            decoding="async"
+            aria-hidden="true"
+          />
           <div className="brand-text">
             <span className="brand-name">
               TAXOSIA<span className="brand-accent">LAB</span>

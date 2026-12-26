@@ -189,10 +189,6 @@ img {
   gap: 12px;
 }
 
-.brand-mark {
-  filter: drop-shadow(0 0 12px rgba(168, 85, 247, 0.55));
-}
-
 .brand-text {
   display: flex;
   flex-direction: column;
@@ -496,8 +492,8 @@ img {
 
 .switch {
   appearance: none;
-  width: 42px;
-  height: 23px;
+  width: 46px;
+  height: 26px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: rgba(12, 5, 24, 0.8);
@@ -512,8 +508,8 @@ img {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 17px;
-  height: 17px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: var(--muted-2);
   transition: 0.2s ease;
@@ -526,7 +522,7 @@ img {
 }
 
 .switch:checked::after {
-  left: 21px;
+  left: 22px;
   background: #fff;
 }
 
@@ -1704,7 +1700,8 @@ img {
 
 /* ---------- sem brilho (acessibilidade) ---------- */
 
-.no-glow .brand-mark,
+.no-glow .brand-dragon,
+.no-glow .splash-dragon,
 .no-glow .grad,
 .no-glow .brand-name,
 .no-glow .clock-time,
@@ -2792,12 +2789,14 @@ img {
 }
 
 /* o vórtice: grande, centrado, bordas dissolvidas no fundo escuro */
-.vortex-layer::before {
+/* o fundo só é baixado quando o usuário deixa o vórtice LIGADO:
+   a regra com a imagem vive apenas sob .vortex-on */
+.vortex-on .vortex-layer::before {
   content: "";
   position: absolute;
   width: min(135vmin, 1500px);
   height: min(135vmin, 1500px);
-  background: url("/bg-vortex.gif") center / contain no-repeat;
+  background: url("/bg-vortex.webp") center / contain no-repeat;
   filter: contrast(1.1) brightness(1.02);
   mask-image: radial-gradient(circle at center, black 52%, transparent 74%);
   -webkit-mask-image: radial-gradient(circle at center, black 52%, transparent 74%);
@@ -2927,13 +2926,13 @@ img {
 }
 
 .pip-brand-text small {
-  font-size: 8px;
-  letter-spacing: 0.22em;
+  font-size: 10px;
+  letter-spacing: 0.16em;
   color: var(--muted-2);
 }
 
 .pip-head .pip-status {
-  font-size: 8.5px;
+  font-size: 10px;
   padding: 4px 8px;
   letter-spacing: 0.1em;
   max-width: 152px;
@@ -3007,9 +3006,9 @@ img {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 8.5px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.12em;
   color: rgba(var(--acc), 0.95);
 }
 
@@ -3081,14 +3080,14 @@ img {
 
 .pip-ring-num i {
   font-style: normal;
-  font-size: 9px;
+  font-size: 10px;
   opacity: 0.7;
   margin-left: 1px;
 }
 
 .pip-ring-cap {
-  font-size: 7.5px;
-  letter-spacing: 0.14em;
+  font-size: 10px;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted-2);
 }
@@ -3102,9 +3101,9 @@ img {
 }
 
 .pip-seg-label {
-  font-size: 8px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.12em;
   color: var(--muted-2);
   flex: 0 0 auto;
 }
@@ -3168,8 +3167,8 @@ img {
 }
 
 .pip-chip small {
-  font-size: 8px;
-  letter-spacing: 0.1em;
+  font-size: 10px;
+  letter-spacing: 0.06em;
   color: var(--muted-2);
 }
 
@@ -3192,8 +3191,8 @@ img {
 
 .pip-chip-legend {
   align-self: center;
-  font-size: 7.5px;
-  letter-spacing: 0.08em;
+  font-size: 10px;
+  letter-spacing: 0.04em;
   color: var(--muted-2);
   text-align: right;
   max-width: 44px;
@@ -3233,7 +3232,7 @@ img {
   gap: 6px;
   padding: 16px 14px;
   color: var(--muted-2);
-  font-size: 10.5px;
+  font-size: 11.5px;
   text-align: center;
   line-height: 1.4;
 }
@@ -3283,7 +3282,7 @@ img {
   border: 1px solid var(--line);
   border-left: 2px solid rgba(192, 132, 252, 0.65);
   background: rgba(18, 8, 36, 0.6);
-  font-size: 10.5px;
+  font-size: 11.5px;
   line-height: 1.42;
   color: var(--muted);
 }
@@ -3354,8 +3353,8 @@ img {
 
 .pip-mark-hint {
   grid-column: 1 / -1;
-  font-size: 8.5px;
-  letter-spacing: 0.05em;
+  font-size: 10px;
+  letter-spacing: 0.04em;
   color: var(--muted-2);
   text-align: center;
 }
@@ -3380,8 +3379,8 @@ img {
 }
 
 .pip-meta-item small {
-  font-size: 7.5px;
-  letter-spacing: 0.14em;
+  font-size: 10px;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted-2);
 }
@@ -3397,7 +3396,7 @@ img {
 
 .pip-meta-item strong i {
   font-style: normal;
-  font-size: 8.5px;
+  font-size: 10px;
   color: var(--muted-2);
   margin-left: 1px;
 }
@@ -3533,9 +3532,9 @@ img {
 }
 
 .plan-mode {
-  font-size: 8.5px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.12em;
   padding: 4px 9px;
   border-radius: 999px;
   color: var(--green);
@@ -3568,8 +3567,8 @@ img {
 }
 
 .plan-item small {
-  font-size: 8px;
-  letter-spacing: 0.16em;
+  font-size: 10px;
+  letter-spacing: 0.12em;
   color: var(--muted-2);
 }
 
@@ -3584,7 +3583,7 @@ img {
 }
 
 .plan-item span {
-  font-size: 9.5px;
+  font-size: 10.5px;
   color: var(--muted-2);
 }
 
@@ -3597,7 +3596,7 @@ img {
 
 .plan-medido {
   margin: 6px 0 0;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.45;
   color: var(--muted-2);
 }
@@ -3618,9 +3617,9 @@ img {
 }
 
 .pip-plan-title {
-  font-size: 7.5px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.1em;
   color: var(--purple-3);
   flex: 0 0 auto;
 }
@@ -3641,8 +3640,8 @@ img {
 }
 
 .pip-plan-cells small {
-  font-size: 6.5px;
-  letter-spacing: 0.1em;
+  font-size: 10px;
+  letter-spacing: 0.06em;
   color: var(--muted-2);
 }
 
@@ -3665,4 +3664,183 @@ img {
   .plan-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+
+/* ============================================================
+   RODADA 20 · LEGIBILIDADE E ACESSIBILIDADE (auditoria de cada parte)
+   ============================================================ */
+
+/* números tabulares: o olho corre a coluna e compara magnitude */
+.clock-time,
+.clock-date,
+.meter-top strong,
+.plan-item strong,
+.plan-item span,
+.pip-ring-num,
+.pip-meta-item strong,
+.pip-plan-cells strong,
+.hist-badge,
+.strategy-stat-num,
+.sim-line strong,
+.hero-durations .dur-chip,
+.verdict-sub {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* alvos de toque confortáveis (WCAG 2.5.5 ≈ 44px) nos controles pequenos */
+.pip-seg-btn {
+  min-height: 34px;
+}
+
+.pip-mini-btn {
+  height: 36px;
+}
+
+.pip-mark-btn {
+  min-height: 42px;
+}
+
+.dur-chip {
+  min-height: 30px;
+}
+
+.link-btn {
+  min-height: 30px;
+  padding: 4px 6px;
+}
+
+
+/* link "pular para o conteúdo" — primeiro foco do teclado */
+.skip-link {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 999;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--line-bright);
+  background: var(--panel-strong);
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+  transform: translateY(-160%);
+  transition: transform 0.18s ease;
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
+  box-shadow: var(--glow);
+}
+
+/* foco sempre visível em controles dentro de painéis rolando */
+.pip-card :focus-visible,
+.drawer :focus-visible {
+  outline: 2px solid var(--purple-3);
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  /* no celular, alvo de toque mínimo de 44px nos botões principais */
+  .btn,
+  .icon-btn,
+  .link-btn,
+  .dur-chip {
+    min-height: 44px;
+  }
+}
+
+/* em telas pequenas o vórtice não anima: economiza bateria e mantém leitura */
+@media (max-width: 720px) and (prefers-reduced-motion: no-preference) {
+  .vortex-on .vortex-layer::before {
+    animation: none;
+  }
+}
+
+
+/* resumo do diário (Evolução): WIN · LOSS · acerto · registros */
+.evo-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+
+.evo-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 4px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: rgba(12, 5, 24, 0.62);
+  line-height: 1.15;
+}
+
+.evo-stat small {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--muted-2);
+}
+
+.evo-stat strong {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.evo-win {
+  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.1);
+}
+
+.evo-win strong {
+  color: #6ee7b7;
+}
+
+.evo-loss {
+  border-color: rgba(251, 113, 133, 0.35);
+  background: rgba(251, 113, 133, 0.1);
+}
+
+.evo-loss strong {
+  color: #fda4af;
+}
+
+.evo-rate {
+  border-color: rgba(192, 132, 252, 0.4);
+  background: rgba(124, 58, 237, 0.16);
+}
+
+
+/* dragão no rodapé e na abertura (identidade única do site) */
+.footer-dragon {
+  border-radius: 50%;
+  box-shadow: 0 0 12px rgba(192, 132, 252, 0.45);
+}
+
+.splash-dragon {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  object-fit: cover;
+  filter: drop-shadow(0 0 22px rgba(192, 132, 252, 0.6));
+  animation: dragon-breathe 3.4s ease-in-out infinite;
+}
+
+/* texto só para leitores de tela */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

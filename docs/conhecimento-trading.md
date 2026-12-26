@@ -999,3 +999,51 @@ Grade de stop × R:R, com a regra: **stop-out ≤ 25%** e escolha em platô
 
 **Gates**: build ✓ · tsc limpo · 49/49 · bateria 373/400=93% · backtest
 643 sinais 64% · H5 75% · H10 81% (decisão intacta) · simulação 2.000 ops 71%.
+
+
+## Rodada 20 — Auditoria de cada parte do site + pesquisa (2026-12-26)
+
+**Pesquisa** (referências de UI de plataformas de trading, 2025-2026):
+cor nunca pode ser o único sinal; piso de legibilidade ~12px (antes disso,
+de-emphasize por contraste, não por tamanho); números tabulares e alinhados;
+alvo de toque ≈44px; foco visível e navegação por teclado; indicador de
+"dados atualizados"; `prefers-reduced-motion` respeitado.
+
+**Performance (medido)**
+| asset | antes | depois |
+|---|---|---|
+| fundo vórtice | GIF 2.978 KB | WebP animado **628 KB** (24 frames preservados) |
+| dragão herói | PNG 1.024px 2.137 KB | WebP 512px **56 KB** |
+| dragão marca/PIP | (mesmo PNG) | WebP 112px **3 KB** |
+| `public/` no total | 5.115 KB | **684 KB (−87%)** |
+| `dist/` | 4,8 MB | **1,9 MB** |
+
+- O fundo vórtice **só é baixado quando a chave está ligada** (a regra com a
+  imagem vive sob `.vortex-on`; antes 3 MB vinham sempre, mesmo desligado).
+- `width`/`height` + `decoding="async"` nas imagens (sem layout shift).
+- `sharp` foi usado só para gerar os assets (nenhuma dependência nova no
+  `package.json`).
+
+**Legibilidade / acessibilidade**
+- Piso de 10px no PIP e no plano (eram 6,5–9,5px): 16 pontos corrigidos,
+  com o destaque vindo de contraste, não de tamanho.
+- `font-variant-numeric: tabular-nums` em relógio, medidores, plano, PIP,
+  histórico e simulação (colunas comparáveis).
+- Alvos de toque: switch 46×26 (knob coerente), segmentado do PIP 34px,
+  mini-botões 36px, WIN/LOSS 42px, botões 44px no celular.
+- **Skip link** "Pular para o conteúdo" (primeiro foco do teclado) +
+  `<main id="main-content">`.
+- Drawer de configurações: `role="dialog"`, `aria-modal`, rótulo e foco no
+  botão de fechar ao abrir.
+- Toasts em `role="status" aria-live="polite"`; veredito tem anúncio enxuto
+  (`.sr-only`) em vez de ler o card inteiro.
+- Marca unificada no dragão: rodapé e abertura (antes um SVG antigo).
+
+**Correções**
+- Bug real: o diário (Evolução) mostrava horário em **America/Sao_Paulo fixo**,
+  ignorando o fuso escolhido nas configurações → agora usa o fuso do usuário.
+- `lib/format.ts` centraliza a formatação pt-BR (3 cópias de `fmt` eliminadas).
+- CSS morto do `BrandMark` removido; preview social (og/twitter) com o dragão.
+
+**Gates**: build ✓ · tsc limpo · 49/49 · bateria 373/400=93% · backtest
+643 sinais 64% · H5 75% · H10 81% · plano PASS · simulação 1.500 ops 72%.

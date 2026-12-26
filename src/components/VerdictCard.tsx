@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AlertTriangle, BookOpen, Check, ShieldCheck, TrendingDown, TrendingUp, X } from "lucide-react";
 import type { AnalysisRecord } from "../lib/analysis";
 import type { JarvisReport, Sinal } from "../lib/engine";
+import { fmt1 as fmt } from "../lib/format";
 
 function Meter({ label, value }: { label: string; value: number }) {
   return (
@@ -16,9 +17,6 @@ function Meter({ label, value }: { label: string; value: number }) {
     </div>
   );
 }
-
-/** número curto no padrão brasileiro (vírgula decimal) */
-const fmt = (v: number) => v.toFixed(1).replace(".", ",");
 
 function sinalClass(sinal: Sinal) {
   if (sinal === "COMPRA") return "badge badge-approved";
@@ -179,7 +177,13 @@ export function VerdictCard({ record, feedbackDone, onFeedback, onDuracao }: Ver
   ];
 
   return (
-    <section className="verdict-card">
+    <section className="verdict-card" aria-label="Veredito operacional">
+      {/* anúncio enxuto para leitores de tela (não repete o card inteiro) */}
+      <p className="sr-only" role="status">
+        {r.sinal === "SEM ENTRADA"
+          ? "Sem entrada — o gráfico não mostra operação clara."
+          : `${r.sinal} para ${r.duracaoLabel ?? "1 minuto"}, nota ${r.nota} de 100, clareza ${clarity}%.`}
+      </p>
       <div className="verdict-head">
         <div>
           <h2 className="verdict-title">Formato operacional</h2>
@@ -203,7 +207,15 @@ export function VerdictCard({ record, feedbackDone, onFeedback, onDuracao }: Ver
       {/* execução em segundos: o essencial em uma faixa só */}
       <div className={`signal-hero ${r.sinal === "SEM ENTRADA" ? "hero-wait" : r.sinal === "COMPRA" ? "hero-buy" : "hero-sell"}`}>
         {/* dragão tatuado — marca do táxi, flutuando em 3D */}
-        <img src="/dragon.png" alt="" className="hero-dragon" aria-hidden="true" />
+        <img
+          src="/dragon.webp"
+          alt=""
+          className="hero-dragon"
+          width={148}
+          height={148}
+          decoding="async"
+          aria-hidden="true"
+        />
         <div className="hero-signal">
           <span className="hero-duration">⏱ SINAL PARA {r.duracaoLabel ?? "1 MINUTO"}</span>
           <span className="hero-action">{r.sinal === "SEM ENTRADA" ? "AGUARDAR" : r.sinal}</span>
