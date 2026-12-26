@@ -37,14 +37,27 @@ interface PipPanelProps {
   onClose: () => void;
 }
 
-function sinalBadge(sinal: Sinal | string | null | undefined) {
-  const s = sinal ?? "SEM ENTRADA";
-  const cls =
-    s === "COMPRA" ? "pip-signal pip-buy" : s === "VENDA" ? "pip-signal pip-sell" : "pip-signal pip-wait";
-  return <span className={cls}>{s}</span>;
-}
+/** rótulo curto do botão de duração (30 SEG · 1 MIN · 5 MIN) */
+const DUR_CURTO: Record<DuracaoOp, string> = { "30s": "30 SEG", "1m": "1 MIN", "5m": "5 MIN" };
+/** rótulo minúsculo dos chips de comparação */
+const DUR_MINI: Record<DuracaoOp, string> = { "30s": "30s", "1m": "1m", "5m": "5m" };
+/** duração em linguagem corrida (usada na frase de previsão) */
+const DUR_FRASE: Record<DuracaoOp, string> = { "30s": "30s", "1m": "1 min", "5m": "5 min" };
 
-export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, onCaptureAnalyze, onMark, onDuracao, onClose }: PipPanelProps) {
+const RING_R = 27;
+const RING_C = 2 * Math.PI * RING_R;
+
+export function PipPanel({
+  snapshot,
+  muted,
+  analyzing,
+  onToggleMute,
+  onSpeak,
+  onCaptureAnalyze,
+  onMark,
+  onDuracao,
+  onClose,
+}: PipPanelProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -56,90 +69,144 @@ export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, on
   }, [snapshot.stream]);
 
   const canCapture = snapshot.stream || snapshot.imageUrl;
+  const sinal = snapshot.sinal;
+  const sinalTxt = sinal ?? (snapshot.nota !== null ? "—" : "AGUARDANDO");
+  const clareza = snapshot.clarezaPorDuracao?.[snapshot.duracao] ?? null;
+  const pct = clareza === null ? 0 : Math.max(0, Math.min(100, clareza));
+  const dash = (pct / 100) * RING_C;
+  const durLong = DURACAO_LABEL[snapshot.duracao].toLowerCase();
+  const previsao =
+    sinal === "COMPRA"
+      ? `preço deve SUBIR até o fim de ${DUR_FRASE[snapshot.duracao]}`
+      : sinal === "VENDA"
+        ? `preço deve CAIR até o fim de ${DUR_FRASE[snapshot.duracao]}`
+        : snapshot.nota !== null
+          ? "sem gatilho claro — melhor não operar"
+          : "capture um print para receber o sinal";
 
   return (
     <div className={`pip-card${analyzing ? " pip-busy" : ""}`}>
+      {/* ---------- topo: marca + estado ---------- */}
       <div className="pip-head">
-        <span className="pip-title">
-          <img src="/dragon.png" alt="" className="pip-dragon" aria-hidden="true" />
-          TAXOSIA LAB · PIP
+        <span className="pip-brand">
+          <span className="pip-avatar">
+            <img src="/dragon.png" alt="" className="pip-dragon" aria-hidden="true" />
+          </span>
+          <span className="pip-brand-text">
+            <strong>TAXOSIA LAB</strong>
+            <small>MODO PIP</small>
+          </span>
         </span>
-        <span className={snapshot.approved === false ? "pill pill-busy" : "pill pill-live"}>
+        <span className={snapshot.approved === false ? "pill pill-busy pip-status" : "pill pill-live pip-status"}>
           <span className="pill-dot" />
           {snapshot.statusLabel}
         </span>
       </div>
 
-      {/* duração da operação: 30s / 1min / 5min — o sinal prevê onde o preço
-          estará AO FIM da operação (não é o tempo gráfico) */}
-      <div className="pip-dur-row">
-        <span className="pip-dur-label">OPERAÇÃO</span>
-        {DURACOES.map((d) => (
-          <button
-            key={d}
-            type="button"
-            className={`pip-dur-btn${snapshot.duracao === d ? " active" : ""}`}
-            onClick={() => onDuracao(d)}
-            aria-label={`Operação de ${DURACAO_LABEL[d]}`}
-            title={`Selecionar operação de ${DURACAO_LABEL[d]} — prever onde o preço estará ao fim dela`}
-          >
-            {d === "30s" ? "30 SEG" : d === "1m" ? "1 MIN" : "5 MIN"}
-          </button>
-        ))}
+      {/* ---------- herói do sinal: veredito + anel de clareza ---------- */}
+      <div className={`pip-hero${sinal === "COMPRA" ? " is-buy" : sinal === "VENDA" ? " is-sell" : " is-wait"}`}>
+        <div className="pip-hero-main">
+          <span className="pip-hero-label">
+            <Zap size={9} /> PREVISÃO PARA {durLong.toUpperCase()}
+          </span>
+          <span className="pip-hero-signal">{sinalTxt}</span>
+          <span className="pip-hero-sub">{previsao}</span>
+        </div>
+        <div className="pip-ring" aria-label={clareza === null ? "clareza indisponível" : `clareza ${pct}%`}>
+          <svg viewBox="0 0 64 64" role="img" aria-hidden="true">
+            <circle className="pip-ring-track" cx="32" cy="32" r={RING_R} />
+            <circle
+              className="pip-ring-fill"
+              cx="32"
+              cy="32"
+              r={RING_R}
+              strokeDasharray={`${dash} ${RING_C}`}
+              transform="rotate(-90 32 32)"
+            />
+          </svg>
+          <span className="pip-ring-num">
+            {clareza === null ? "—" : <>{pct}<i>%</i></>}
+          </span>
+          <span className="pip-ring-cap">clareza</span>
+        </div>
       </div>
-      {snapshot.clarezaPorDuracao && (
-        <div className="pip-dur-summary">
-          Previsão <strong>{snapshot.duracao === "30s" ? "30 segundos" : snapshot.duracao === "1m" ? "1 minuto" : "5 minutos"}</strong>
-          {" · "}
+
+      {/* ---------- duração da operação (segmentado) ---------- */}
+      <div className="pip-seg" role="group" aria-label="Duração da operação">
+        <span className="pip-seg-label">OPERAÇÃO</span>
+        <div className="pip-seg-group">
           {DURACOES.map((d) => (
-            <span key={d}>
-              {d}: <strong>{snapshot.clarezaPorDuracao![d]}%</strong>
-              {d !== "5m" ? " · " : ""}
-            </span>
+            <button
+              key={d}
+              type="button"
+              className={`pip-seg-btn${snapshot.duracao === d ? " active" : ""}`}
+              onClick={() => onDuracao(d)}
+              aria-pressed={snapshot.duracao === d}
+              aria-label={`Operação de ${DURACAO_LABEL[d]}`}
+              title={`Selecionar operação de ${DURACAO_LABEL[d]} — prever onde o preço estará ao fim dela`}
+            >
+              {DUR_CURTO[d]}
+            </button>
           ))}
+        </div>
+      </div>
+
+      {/* ---------- clareza nas três durações, lado a lado ---------- */}
+      {snapshot.clarezaPorDuracao && (
+        <div className="pip-chips" aria-label="Clareza por duração">
+          {DURACOES.map((d) => {
+            const v = snapshot.clarezaPorDuracao![d];
+            return (
+              <span key={d} className={`pip-chip${snapshot.duracao === d ? " active" : ""}`}>
+                <small>{DUR_MINI[d]}</small>
+                <strong>{v}%</strong>
+              </span>
+            );
+          })}
+          <span className="pip-chip-legend">clareza por duração</span>
         </div>
       )}
 
+      {/* ---------- mídia (viewfinder) ---------- */}
       <div className="pip-media">
         {snapshot.stream ? (
           <video ref={videoRef} autoPlay playsInline muted />
         ) : snapshot.imageUrl ? (
-          <img src={snapshot.imageUrl} alt="Captura em analise" />
+          <img src={snapshot.imageUrl} alt="Captura em análise" />
         ) : (
-          <div className="pip-empty">Clique em Capturar para cortar o print e analisar na hora.</div>
+          <div className="pip-empty">
+            <Camera size={18} aria-hidden="true" />
+            <span>Clique em <strong>Capturar</strong> para cortar o print e analisar na hora.</span>
+          </div>
         )}
+        <span className="pip-vf pip-vf-tl" aria-hidden="true" />
+        <span className="pip-vf pip-vf-tr" aria-hidden="true" />
+        <span className="pip-vf pip-vf-bl" aria-hidden="true" />
+        <span className="pip-vf pip-vf-br" aria-hidden="true" />
+        {analyzing && <span className="pip-scanline" aria-hidden="true" />}
       </div>
 
-      {/* sinal — o que interessa sem abrir o site */}
-      <div className="pip-signals">
-        <div className="pip-signal-row geral">
-          <span className="pip-signal-label">
-            <Zap size={12} /> SINAL
-          </span>
-          {sinalBadge(snapshot.sinal ?? (snapshot.nota !== null ? "—" : null))}
-          {snapshot.nota !== null && <span className="pip-signal-nota">nota {snapshot.nota}</span>}
-        </div>
-        {snapshot.motivo && <p className="pip-motivo">{snapshot.motivo}</p>}
-      </div>
+      {/* ---------- justificativa ---------- */}
+      {snapshot.motivo && <p className="pip-motivo">{snapshot.motivo}</p>}
 
-      {/* marcação WIN/LOSS — tudo pela janelinha, sobre a corretora */}
+      {/* ---------- WIN / LOSS na própria janelinha ---------- */}
       {snapshot.markable && (
         <div className="pip-mark">
           <button
-            className={`btn pip-mark-btn pip-mark-win${snapshot.markedOutcome === "WIN" ? " marked" : ""}`}
+            className={`pip-mark-btn pip-mark-win${snapshot.markedOutcome === "WIN" ? " marked" : ""}`}
             onClick={() => onMark("WIN")}
             disabled={analyzing}
             aria-label="Marcar operação como WIN"
           >
-            ✓ WIN
+            <span aria-hidden="true">✓</span> WIN
           </button>
           <button
-            className={`btn pip-mark-btn pip-mark-loss${snapshot.markedOutcome === "LOSS" ? " marked" : ""}`}
+            className={`pip-mark-btn pip-mark-loss${snapshot.markedOutcome === "LOSS" ? " marked" : ""}`}
             onClick={() => onMark("LOSS")}
             disabled={analyzing}
             aria-label="Marcar operação como LOSS"
           >
-            ✗ LOSS
+            <span aria-hidden="true">✗</span> LOSS
           </button>
           <span className="pip-mark-hint">
             {snapshot.markedOutcome
@@ -149,22 +216,30 @@ export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, on
         </div>
       )}
 
-      <div className="pip-rows">
-        <div className="pip-row">
-          <span>Ativo</span>
+      {/* ---------- metadados ---------- */}
+      <div className="pip-meta">
+        <span className="pip-meta-item">
+          <small>Ativo</small>
           <strong>{snapshot.assetName}</strong>
-        </div>
+        </span>
+        {snapshot.nota !== null && (
+          <span className="pip-meta-item">
+            <small>Nota</small>
+            <strong>{snapshot.nota}<i>/100</i></strong>
+          </span>
+        )}
         {snapshot.quality !== null && (
-          <div className="pip-row">
-            <span>Qualidade</span>
+          <span className="pip-meta-item">
+            <small>Qualidade</small>
             <strong>{snapshot.quality}%</strong>
-          </div>
+          </span>
         )}
       </div>
 
+      {/* ---------- ações ---------- */}
       <div className="pip-actions">
         <button
-          className="btn btn-primary"
+          className="btn btn-primary pip-capture"
           onClick={onCaptureAnalyze}
           disabled={analyzing || !canCapture}
           aria-label="Capturar print e analisar automaticamente"
@@ -176,25 +251,30 @@ export function PipPanel({ snapshot, muted, analyzing, onToggleMute, onSpeak, on
             </>
           ) : (
             <>
-              {snapshot.stream ? <Camera size={14} /> : <Zap size={14} />}
-              {snapshot.stream ? "Capturar" : "Analisar"}
+              {snapshot.stream ? <Camera size={15} /> : <Zap size={15} />}
+              {snapshot.stream ? "Capturar + analisar" : "Analisar"}
             </>
           )}
         </button>
-        <button className="btn btn-ghost" onClick={onSpeak} disabled={!snapshot.sinal}>
-          <Volume2 size={14} />
-          Ouvir sinal
-        </button>
-        <button className="icon-btn" onClick={onToggleMute} aria-label={muted ? "Ativar áudio" : "Silenciar"}>
-          {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-        </button>
-        <button className="btn btn-ghost" onClick={onClose}>
-          <X size={14} />
-          Fechar
-        </button>
+        <div className="pip-actions-row">
+          <button className="pip-mini-btn" onClick={onSpeak} disabled={!snapshot.sinal} title="Ouvir o sinal">
+            <Volume2 size={14} />
+            Ouvir
+          </button>
+          <button
+            className="pip-mini-btn pip-mini-icon"
+            onClick={onToggleMute}
+            aria-label={muted ? "Ativar áudio" : "Silenciar"}
+            title={muted ? "Ativar áudio" : "Silenciar"}
+          >
+            {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+          </button>
+          <button className="pip-mini-btn" onClick={onClose} title="Fechar o modo PIP">
+            <X size={14} />
+            Fechar
+          </button>
+        </div>
       </div>
-
-      {analyzing && <div className="pip-scanline" aria-hidden="true" />}
     </div>
   );
 }

@@ -935,3 +935,25 @@ Pedido: focar no design — coisas em 3D, animações, "um dragão tatuado".
   taxosia:vortex) — desliga com um clique se atrapalhar.
 - Com o vórtice ligado, os orbs ficam discretos e os painéis ganham mais
   opacidade (leitura em primeiro lugar).
+
+
+## Rodada 18 — Modo PIP redesenhado (2026-12-24)
+
+- **Herói do sinal no topo**: bloco com "PREVISÃO PARA 1 MINUTO", veredito
+  grande (COMPRA verde / VENDA magenta / SEM ENTRADA roxo) e frase honesta
+  ("preço deve SUBIR até o fim de 1 min" ou "sem gatilho claro — melhor não
+  operar"), com brilho respirando na cor do sinal.
+- **Anel de clareza** (SVG): mostra a % da duração selecionada em arco neon,
+  com transição suave e cor herdada do sinal — leitura instantânea.
+- **Duração como controle segmentado** (30 SEG · 1 MIN · 5 MIN) + **chips**
+  comparando a clareza nas três durações (a ativa destacada).
+- **Mídia com viewfinder**: cantos neon (ficam âmbar piscando durante a
+  análise) + scanline que varre a área de ponta a ponta (corrigida: a antiga
+  animava só 2px).
+- **WIN/LOSS com gradiente e profundidade**, metadados em cartões (Ativo ·
+  Nota /100 · Qualidade), ações compactas (capturar + analisar em destaque,
+  ouvir, mute, fechar) e fundo com aurora + grade sutil.
+- Janela padrão do Document PiP: 380×600 → **400×660**; conteúdo rola com
+  scrollbar neon; largura ≤330px reduz tipografia do herói e do anel.
+- CSS morto removido (23 blocos: `.pip-dur-*`, `.pip-signal*`, `.pip-rows`,
+  `.pip-row`, `.pip-title`) — classes usadas conferidas 1:1 contra o CSS.

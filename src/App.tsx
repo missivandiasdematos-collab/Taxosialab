@@ -406,7 +406,7 @@ export function App() {
     }
 
     try {
-      const { win, container } = await openPipWindow(380, 600);
+      const { win, container } = await openPipWindow(400, 660);
       const root = createRoot(container);
       pipRef.current = { win, root };
       win.addEventListener("pagehide", () => {
