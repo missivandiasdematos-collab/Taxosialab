@@ -355,6 +355,7 @@ export function App() {
         !!result?.report && (result.report.sinal === "COMPRA" || result.report.sinal === "VENDA"),
       duracao,
       clarezaPorDuracao: report?.clarezaPorDuracao ?? null,
+      plano: report?.plano ?? null,
     };
     state.root.render(
       <PipPanel

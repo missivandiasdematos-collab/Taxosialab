@@ -584,6 +584,75 @@ const checks = [
       engineCheck("saída de acúmulo (Wyckoff) identificada sem fluxo → recusa", rd(cs4), "SEM ENTRADA", ["saída de acúmulo após clímax"]),
     ];
   })(),
+
+  /* ---------------- plano de operação (stop/alvo/R:R medidos) ---------------- */
+  ...(() => {
+    const run = (reading, duracao) =>
+      analyzePrint({
+        assetName: "PLANO",
+        horario: "12:00",
+        imageQuality: 90,
+        rules: [],
+        reading,
+        duracao,
+      }).report;
+    const out = [];
+    const compra = run(readingFrom(tou), "1m");
+    const venda = run(readingFrom(crows), "30s");
+    const longo = run(readingFrom(tou), "5m");
+    const semOp = run(latR, "1m");
+
+    const c = compra.plano;
+    out.push(
+      (() => {
+        const ok = !!c && c.modo === "alvo" && c.rr === 2 && c.stopAtr === 0.8 && c.alvoAtr === 1.6;
+        console.log(
+          `${ok ? "✅" : "❌"} plano/COMPRA 1m: ${c ? `${c.modo} stop ${c.stopAtr}×ATR alvo ${c.alvoAtr}×ATR R:R 1:${c.rr}` : "sem plano"}`,
+        );
+        return ok;
+      })(),
+    );
+    out.push(
+      (() => {
+        const ok = !!c && c.stopPctRange !== null && c.stopPctRange > 0 && c.alvoPctRange > c.stopPctRange;
+        console.log(
+          `${ok ? "✅" : "❌"} plano/distancias em % do range: stop ${c?.stopPctRange?.toFixed(2)}% · alvo ${c?.alvoPctRange?.toFixed(2)}%`,
+        );
+        return ok;
+      })(),
+    );
+    out.push(
+      (() => {
+        const v = venda.plano;
+        const ok = !!v && v.modo === "alvo" && v.rr === 2 && v.expR > 0;
+        console.log(`${ok ? "✅" : "❌"} plano/VENDA 30s: ${v ? `expectativa +${v.expR}R` : "sem plano"}`);
+        return ok;
+      })(),
+    );
+    out.push(
+      (() => {
+        const l = longo.plano;
+        const ok = !!l && l.modo === "tempo" && l.stopAtr === null && l.alvoAtr === null && /fim da operação/.test(l.gestao);
+        console.log(`${ok ? "✅" : "❌"} plano/5m por tempo (sem stop fixo): ${l ? l.modo : "sem plano"}`);
+        return ok;
+      })(),
+    );
+    out.push(
+      (() => {
+        const ok = semOp.plano === null && /não operar|SEM ENTRADA/i.test(semOp.vereditoFinal);
+        console.log(`${ok ? "✅" : "❌"} plano/SEM ENTRADA → sem plano (não operar)`);
+        return ok;
+      })(),
+    );
+    out.push(
+      (() => {
+        const ok = /Plano de execução: stop/.test(compra.estrategia) && /R:R 1:2/.test(compra.estrategia);
+        console.log(`${ok ? "✅" : "❌"} plano/entra na estratégia (execução pronta para copiar)`);
+        return ok;
+      })(),
+    );
+    return out;
+  })(),
 ];
 passCount += checks.filter(Boolean).length;
 total += checks.length;

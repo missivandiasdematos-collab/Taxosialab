@@ -17,6 +17,9 @@ function Meter({ label, value }: { label: string; value: number }) {
   );
 }
 
+/** número curto no padrão brasileiro (vírgula decimal) */
+const fmt = (v: number) => v.toFixed(1).replace(".", ",");
+
 function sinalClass(sinal: Sinal) {
   if (sinal === "COMPRA") return "badge badge-approved";
   if (sinal === "VENDA") return "badge badge-venda";
@@ -234,6 +237,49 @@ export function VerdictCard({ record, feedbackDone, onFeedback, onDuracao }: Ver
           )}
         </div>
       </div>
+
+      {/* PLANO DE OPERAÇÃO — stop/alvo/R:R medidos, para executar sem adivinhar */}
+      {r.plano && (
+        <div className={`plan-card plan-${r.plano.modo}`}>
+          <div className="plan-head">
+            <span className="plan-title">
+              🎯 PLANO DE OPERAÇÃO · {r.duracaoLabel ?? "1 MINUTO"}
+            </span>
+            <span className="plan-mode">
+              {r.plano.modo === "alvo" ? "COM ALVO" : "SAÍDA POR TEMPO"}
+            </span>
+          </div>
+          <div className="plan-grid">
+            <div className="plan-item">
+              <small>ENTRADA</small>
+              <strong>fechamento da vela</strong>
+            </div>
+            <div className="plan-item">
+              <small>STOP</small>
+              <strong>
+                {r.plano.stopAtr !== null ? `${fmt(r.plano.stopAtr)}×ATR` : "estrutural"}
+              </strong>
+              {r.plano.stopPctRange !== null && <span>{fmt(r.plano.stopPctRange * 100)}% do range</span>}
+            </div>
+            <div className="plan-item">
+              <small>ALVO</small>
+              <strong>{r.plano.alvoAtr !== null ? `${fmt(r.plano.alvoAtr)}×ATR` : "no fim do tempo"}</strong>
+              {r.plano.alvoPctRange !== null && <span>{fmt(r.plano.alvoPctRange * 100)}% do range</span>}
+            </div>
+            <div className="plan-item">
+              <small>R:R</small>
+              <strong>{r.plano.rr !== null ? `1:${r.plano.rr}` : "livre"}</strong>
+              <span>expect. +{fmt(r.plano.expR)}R</span>
+            </div>
+          </div>
+          <p className="plan-gestao">{r.plano.gestao}</p>
+          <p className="plan-medido">
+            Medido em {r.plano.n.toLocaleString("pt-BR")} sinais simulados: alvo atingido{" "}
+            {r.plano.alvoTaxa}% · stop {r.plano.stopOut}% · expectativa +{fmt(r.plano.expR)}R por
+            operação (regimes sintéticos — não promessa de mercado real).
+          </p>
+        </div>
+      )}
 
       <div className="meters">
         <Meter label="NOTA operacional" value={r.nota} />

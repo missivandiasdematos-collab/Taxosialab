@@ -11,7 +11,8 @@
     "test:extract": "esbuild scripts/_lib-entry.ts --bundle --format=esm --outfile=/tmp/taxosia-lib.mjs && node scripts/extract.test.mjs",
     "test:back": "esbuild scripts/_lib-entry.ts --bundle --format=esm --outfile=/tmp/taxosia-lib.mjs && node scripts/backtest.mjs",
     "train:mass": "node scripts/ident.test.mjs train",
-    "test:ident": "node scripts/ident.test.mjs 25"
+    "test:ident": "node scripts/ident.test.mjs 25",
+    "test:plano": "node scripts/plano.test.mjs 3000"
   },
   "dependencies": {
     "@fontsource/inter": "^5.1.0",

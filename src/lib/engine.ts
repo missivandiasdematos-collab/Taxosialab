@@ -8,6 +8,7 @@
    ============================================================ */
 
 import { computeIndicators, extractCandles, type Candle, type ChartReading } from "./chart";
+import { planoDeOperacao, type PlanoOperacao } from "./plano";
 
 export type Sinal = "COMPRA" | "VENDA" | "SEM ENTRADA";
 
@@ -105,6 +106,8 @@ export interface JarvisReport {
   clarezaPorDuracao: Record<DuracaoOp, number>;
   /** estratégia selecionada para cada duração de operação */
   estrategiaPorDuracao: Record<DuracaoOp, string>;
+  /** plano de execução medido: stop, alvo, R:R e expectativa (null = não operar) */
+  plano: PlanoOperacao | null;
 }
 
 export const IGNORADOS =
@@ -1720,9 +1723,13 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
     return "entrada na direção do confluente dominante, stop além do extremo do gatilho.";
   };
 
+  /* plano de execução medido (stop/alvo/R:R) — só existe quando há operação */
+  const plano = planoDeOperacao(sinal, duracao, candles);
+  const planoTexto = plano ? ` Plano de execução: ${plano.resumo}. ${plano.gestao}` : "";
+
   const estrategia =
     sinal !== "SEM ENTRADA" && selDur.nome !== "—"
-      ? `⚡ ${sinal} — SINAL PARA ${DURACAO_LABEL[duracao]} · estratégia selecionada: "${selDur.nome}" (${famOf(selDur.nome)}) — clareza ${selDur.clareza}% nesta duração. Previsão: ${DURACAO_PREVISAO[duracao]}.${hits.length > 1 ? ` ${hits.length - 1} confluência(s) na mesma direção.` : ""} Como aplicar: ${aplicacaoDe(famOf(selDur.nome))} ⏱ Comparações: ${outrasDuracoes}.`
+      ? `⚡ ${sinal} — SINAL PARA ${DURACAO_LABEL[duracao]} · estratégia selecionada: "${selDur.nome}" (${famOf(selDur.nome)}) — clareza ${selDur.clareza}% nesta duração. Previsão: ${DURACAO_PREVISAO[duracao]}.${hits.length > 1 ? ` ${hits.length - 1} confluência(s) na mesma direção.` : ""} Como aplicar: ${aplicacaoDe(famOf(selDur.nome))} ⏱ Comparações: ${outrasDuracoes}.${planoTexto}`
       : hits.length
         ? `Sem estratégia clara para ${DURACAO_LABEL[duracao]} (maior clareza: ${selDur.clareza}% em "${selDur.nome !== "—" ? selDur.nome : hits[0].name}") — os padrões presentes não se destacam o suficiente. O gráfico está mostrando que NÃO é bom operar agora.`
         : `Nenhum padrão estratégico identificado neste gráfico para ${DURACAO_LABEL[duracao]} — o gráfico está mostrando que NÃO é bom operar agora.`;
@@ -1770,6 +1777,7 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
       "1m": porDuracao["1m"].nome,
       "5m": porDuracao["5m"].nome,
     },
+    plano,
   };
 
   return { report, reading };
@@ -1817,6 +1825,7 @@ function emptyReport(
     previsao: DURACAO_PREVISAO[input.duracao ?? "1m"],
     clarezaPorDuracao: { "30s": 0, "1m": 0, "5m": 0 },
     estrategiaPorDuracao: { "30s": "—", "1m": "—", "5m": "—" },
+    plano: null,
     leituraVela: "—",
   };
 }

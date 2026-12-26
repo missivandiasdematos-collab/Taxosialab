@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Camera, Volume2, VolumeX, X, Zap } from "lucide-react";
 import { type Sinal, type DuracaoOp, DURACOES, DURACAO_LABEL } from "../lib/engine";
+import type { PlanoOperacao } from "../lib/plano";
 
 export interface PipSnapshot {
   stream: MediaStream | null;
@@ -20,6 +21,8 @@ export interface PipSnapshot {
   duracao: DuracaoOp;
   /** clareza calibrada por duração (%) — onde o preço estará ao fim da operação */
   clarezaPorDuracao: Record<DuracaoOp, number> | null;
+  /** plano de execução medido (stop/alvo/R:R) — null quando não há operação */
+  plano: PlanoOperacao | null;
 }
 
 interface PipPanelProps {
@@ -43,6 +46,9 @@ const DUR_CURTO: Record<DuracaoOp, string> = { "30s": "30 SEG", "1m": "1 MIN", "
 const DUR_MINI: Record<DuracaoOp, string> = { "30s": "30s", "1m": "1m", "5m": "5m" };
 /** duração em linguagem corrida (usada na frase de previsão) */
 const DUR_FRASE: Record<DuracaoOp, string> = { "30s": "30s", "1m": "1 min", "5m": "5 min" };
+
+/** número curto no padrão brasileiro */
+const fmt = (v: number) => v.toFixed(1).replace(".", ",");
 
 const RING_R = 27;
 const RING_C = 2 * Math.PI * RING_R;
@@ -130,6 +136,35 @@ export function PipPanel({
           <span className="pip-ring-cap">clareza</span>
         </div>
       </div>
+
+      {/* ---------- plano de execução medido (stop/alvo/R:R) ---------- */}
+      {snapshot.plano && (
+        <div className={`pip-plan pip-plan-${snapshot.plano.modo}`}>
+          <span className="pip-plan-title">PLANO</span>
+          <span className="pip-plan-cells">
+            <span>
+              <small>STOP</small>
+              <strong>
+                {snapshot.plano.stopAtr !== null ? `${fmt(snapshot.plano.stopAtr)}×ATR` : "estrutural"}
+              </strong>
+            </span>
+            <span>
+              <small>ALVO</small>
+              <strong>
+                {snapshot.plano.alvoAtr !== null ? `${fmt(snapshot.plano.alvoAtr)}×ATR` : "no tempo"}
+              </strong>
+            </span>
+            <span>
+              <small>R:R</small>
+              <strong>{snapshot.plano.rr !== null ? `1:${snapshot.plano.rr}` : "livre"}</strong>
+            </span>
+            <span>
+              <small>EXPECT.</small>
+              <strong className="pip-plan-exp">+{fmt(snapshot.plano.expR)}R</strong>
+            </span>
+          </span>
+        </div>
+      )}
 
       {/* ---------- duração da operação (segmentado) ---------- */}
       <div className="pip-seg" role="group" aria-label="Duração da operação">

@@ -957,3 +957,45 @@ Pedido: focar no design — coisas em 3D, animações, "um dragão tatuado".
   scrollbar neon; largura ≤330px reduz tipografia do herói e do anel.
 - CSS morto removido (23 blocos: `.pip-dur-*`, `.pip-signal*`, `.pip-rows`,
   `.pip-row`, `.pip-title`) — classes usadas conferidas 1:1 contra o CSS.
+
+
+## Rodada 19 — Plano de operação medido (stop · alvo · R:R) (2026-12-24)
+
+**Problema**: o sinal dizia direção, duração e clareza, mas não dizia COMO
+executar — onde fica o stop, onde fica o alvo e qual o risco:retorno.
+
+**Medição** (`scripts/plano.test.mjs`, 4.000 cenários, 2 seeds, 2.348 sinais):
+cada sinal foi simulado candle a candle no futuro do cenário — tocar o stop
+antes do alvo = −1R; tocar o alvo = +R:R; senão sai no fim da operação.
+Grade de stop × R:R, com a regra: **stop-out ≤ 25%** e escolha em platô
+(vizinhos ≥ 85-95%), não no pico isolado.
+
+| duração | plano | alvo atingido | stop-out | expectativa | sem gestão |
+|---|---|---|---|---|---|
+| 30 s | stop 0,8×ATR · alvo 1,6×ATR (1:2) | 18% | 20% | **+0,556R** | +0,445R |
+| 1 min | stop 0,8×ATR · alvo 1,6×ATR (1:2) | 42% | 24% | **+0,870R** | +0,809R |
+| 5 min | saída por tempo · SEM stop fixo | — | — | **+1,758R** | +1,758R |
+
+- **5 min**: medido que qualquer stop dentro do horizonte corta ganhadores
+  (expectativa cai abaixo de segurar até o fim) → o plano honesto é sair no
+  fim da operação com **invalidação estrutural** (fechar além do extremo que
+  gerou o sinal). Não inventamos stop "bonito" que piora o resultado.
+- Estabilidade: repetido com SEED=777 → 30s +0,562R, 1m +0,887R, 5m +1,754R.
+
+**Implementação**:
+- `src/lib/plano.ts` — `PLANO_MEDIDO` por duração + `planoDeOperacao(sinal,
+  duracao, candles)` → modo (alvo|tempo), stop/alvo em ATR, R:R, % do range
+  visível, taxa de alvo, stop-out, expectativa, `resumo` e `gestao` (entrada,
+  invalidação, saída).
+- `engine.ts` — `JarvisReport.plano` (null quando SEM ENTRADA) e o plano
+  entra na `estrategia` ("Plano de execução: …"), então copiar o relatório já
+  leva a execução junto.
+- `VerdictCard` — card **🎯 PLANO DE OPERAÇÃO** com Entrada · Stop · Alvo ·
+  R:R (+ expectativa) e a linha do medido.
+- `PipPanel` — faixa compacta STOP · ALVO · R:R · EXPECT. dentro da janela.
+- Testes: 43 → **49 verificações** (6 novas: plano de COMPRA/VENDA, % do
+  range, 5m por tempo, SEM ENTRADA → sem plano, plano na estratégia).
+- `npm run test:plano` adicionado.
+
+**Gates**: build ✓ · tsc limpo · 49/49 · bateria 373/400=93% · backtest
+643 sinais 64% · H5 75% · H10 81% (decisão intacta) · simulação 2.000 ops 71%.
