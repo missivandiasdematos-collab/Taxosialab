@@ -37,6 +37,14 @@ export interface PlanoOperacao {
   expR: number;
   /** quantos sinais entraram na medição */
   n: number;
+  /** acerto medido ENTRANDO NO FECHAMENTO DA VELA SEGUINTE (entrada confirmada) */
+  confTaxa: number;
+  /** acerto medido entrando imediatamente (sem confirmação) */
+  semConfTaxa: number;
+  /** % de sinais que sobrevivem à confirmação (os demais devem ser descartados) */
+  confMantidos: number;
+  /** instrução curta de entrada */
+  entrada: string;
   /** stop em % do range visível do gráfico analisado (quando há candles) */
   stopPctRange: number | null;
   /** alvo em % do range visível do gráfico analisado */
@@ -63,6 +71,15 @@ export const PLANO_MEDIDO: Record<DuracaoOp, PlanoMedido> = {
   "30s": { modo: "alvo", stopAtr: 0.8, alvoAtr: 1.6, rr: 2, alvoTaxa: 18, stopOut: 20, expR: 0.556, n: 2348 },
   "1m": { modo: "alvo", stopAtr: 0.8, alvoAtr: 1.6, rr: 2, alvoTaxa: 42, stopOut: 24, expR: 0.87, n: 2348 },
   "5m": { modo: "tempo", stopAtr: null, alvoAtr: null, rr: null, alvoTaxa: 0, stopOut: 0, expR: 1.758, n: 2348 },
+};
+
+/** Entrada confirmada — medido em 640 sinais (rodada 21).
+ *  Entrar no fechamento da PRÓXIMA vela (a favor do sinal) em vez de entrar
+ *  imediatamente. Descarta os sinais cuja vela seguinte fecha contra. */
+export const ENTRADA_CONFIRMADA: Record<DuracaoOp, { taxa: number; semConfirmacao: number; mantidos: number }> = {
+  "30s": { taxa: 73.7, semConfirmacao: 67.8, mantidos: 61.3 },
+  "1m": { taxa: 83.7, semConfirmacao: 74.8, mantidos: 61.3 },
+  "5m": { taxa: 91.3, semConfirmacao: 81.4, mantidos: 61.3 },
 };
 
 const num = fmt1;
@@ -120,9 +137,14 @@ export function planoDeOperacao(
       ? `stop ${num(m.stopAtr!)}×ATR${stopPctRange !== null ? ` (${pct(stopPctRange)})` : ""} · alvo ${num(m.alvoAtr!)}×ATR${alvoPctRange !== null ? ` (${pct(alvoPctRange)})` : ""} · R:R 1:${m.rr} — medido: alvo ${m.alvoTaxa}% · stop ${m.stopOut}% · +${m.expR.toFixed(2).replace(".", ",")}R por operação`
       : `saída no fim da operação · sem stop fixo (medido: stop dentro de ${duracao} corta ganhadores) · +${m.expR.toFixed(2).replace(".", ",")}R por operação`;
 
+  const conf = ENTRADA_CONFIRMADA[duracao];
+  const ganho = conf.taxa - conf.semConfirmacao;
+
+  const entrada = `ENTRADA CONFIRMADA: aguarde o fechamento da vela atual. Se ela fechar A FAVOR do sinal, entre no fechamento dela; se fechar CONTRA, não entre (descarte o sinal). Medido: acerto ${conf.taxa.toFixed(1).replace(".", ",")}% com confirmação contra ${conf.semConfirmacao.toFixed(1).replace(".", ",")}% entrando na hora (+${ganho.toFixed(1).replace(".", ",")} pontos), mantendo ${conf.mantidos.toFixed(0)}% dos sinais.`;
+
   const gestao =
     m.modo === "alvo"
-      ? `Entrar no fechamento da vela atual (não perseguir preço). Stop ${num(m.stopAtr!)}× a volatilidade média (ATR) contra a direção da entrada; alvo ${num(m.alvoAtr!)}×ATR a favor (risco:retorno 1:${m.rr}). Invalida se tocar o stop antes do alvo — sair sem esperança. Sem alvo nem stop até o fim: sair no fim da operação de ${duracao === "30s" ? "30 segundos" : "1 minuto"}.`
+      ? `Só entrar na vela confirmada (ver acima) e nunca perseguir preço. Stop ${num(m.stopAtr!)}× a volatilidade média (ATR) contra a direção da entrada; alvo ${num(m.alvoAtr!)}×ATR a favor (risco:retorno 1:${m.rr}). Invalida se tocar o stop antes do alvo — sair sem esperança. Sem alvo nem stop até o fim: sair no fim da operação de ${duracao === "30s" ? "30 segundos" : "1 minuto"}.`
       : `Entrar no fechamento da vela atual e SAIR no fim da operação de 5 minutos (execução por tempo). Sem stop fixo: a medição mostra que stop apertado dentro de 5 min corta ganhadores. Invalidação é ESTRUTURAL — se o preço fechar além do extremo que gerou o sinal (topo/fundo de origem), a tese morreu: sair antes do tempo.`;
 
   return {
@@ -134,6 +156,10 @@ export function planoDeOperacao(
     stopOut: m.stopOut,
     expR: m.expR,
     n: m.n,
+    confTaxa: conf.taxa,
+    semConfTaxa: conf.semConfirmacao,
+    confMantidos: conf.mantidos,
+    entrada,
     stopPctRange,
     alvoPctRange,
     resumo,

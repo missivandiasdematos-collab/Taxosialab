@@ -284,6 +284,26 @@ export function VerdictCard({ record, feedbackDone, onFeedback, onDuracao }: Ver
               <span>expect. +{fmt(r.plano.expR)}R</span>
             </div>
           </div>
+          {/* entrada confirmada: a alavanca de acerto medida (+5,9 a +9,9 pts) */}
+          <div className="plan-entry">
+            <span className="plan-entry-icon" aria-hidden="true">⏳</span>
+            <div className="plan-entry-body">
+              <strong>Entre na vela confirmada</strong>
+              <span>
+                Aguarde o fechamento da vela atual: se fechar <b>a favor</b>, entre; se fechar{" "}
+                <b>contra</b>, descarte o sinal.
+              </span>
+            </div>
+            <span className="plan-entry-gain">
+              <strong>
+                {r.plano.confTaxa.toFixed(1).replace(".", ",")}%
+              </strong>
+              <small>
+                vs {r.plano.semConfTaxa.toFixed(1).replace(".", ",")}% na hora ·{" "}
+                {r.plano.confMantidos.toFixed(0)}% dos sinais
+              </small>
+            </span>
+          </div>
           <p className="plan-gestao">{r.plano.gestao}</p>
           <p className="plan-medido">
             Medido em {r.plano.n.toLocaleString("pt-BR")} sinais simulados: alvo atingido{" "}

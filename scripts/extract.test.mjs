@@ -651,6 +651,35 @@ const checks = [
         return ok;
       })(),
     );
+    out.push(
+      (() => {
+        const c1 = compra.plano;
+        const ok =
+          !!c1 &&
+          c1.confTaxa === 83.7 &&
+          c1.semConfTaxa === 74.8 &&
+          c1.confMantidos === 61.3 &&
+          c1.confTaxa > c1.semConfTaxa;
+        console.log(
+          `${ok ? "✅" : "❌"} plano/entrada confirmada 1m: ${c1 ? `${c1.confTaxa}% vs ${c1.semConfTaxa}% (mantém ${c1.confMantidos}%)` : "sem plano"}`,
+        );
+        return ok;
+      })(),
+    );
+    out.push(
+      (() => {
+        const c5 = longo.plano;
+        const ok =
+          !!c5 &&
+          c5.confTaxa === 91.3 &&
+          c5.semConfTaxa === 81.4 &&
+          /ENTRADA CONFIRMADA/.test(c5.entrada) &&
+          /fechar CONTRA, não entre/.test(c5.entrada) &&
+          /ENTRADA CONFIRMADA/.test(compra.estrategia);
+        console.log(`${ok ? "✅" : "❌"} plano/entrada confirmada 5m (91,3% vs 81,4%) e no texto copiado`);
+        return ok;
+      })(),
+    );
     return out;
   })(),
 ];

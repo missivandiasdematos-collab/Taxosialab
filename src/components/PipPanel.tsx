@@ -169,6 +169,7 @@ export function PipPanel({
               <strong className="pip-plan-exp">+{fmt(snapshot.plano.expR)}R</strong>
             </span>
           </span>
+          <span className="pip-plan-entry">⏳ entre só na vela confirmada (+{fmt(snapshot.plano.confTaxa)}% vs {fmt(snapshot.plano.semConfTaxa)}%)</span>
         </div>
       )}
 

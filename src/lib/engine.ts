@@ -1725,7 +1725,7 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
 
   /* plano de execução medido (stop/alvo/R:R) — só existe quando há operação */
   const plano = planoDeOperacao(sinal, duracao, candles);
-  const planoTexto = plano ? ` Plano de execução: ${plano.resumo}. ${plano.gestao}` : "";
+  const planoTexto = plano ? ` Plano de execução: ${plano.resumo}. ${plano.entrada} ${plano.gestao}` : "";
 
   const estrategia =
     sinal !== "SEM ENTRADA" && selDur.nome !== "—"

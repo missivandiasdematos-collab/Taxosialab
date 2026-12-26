@@ -1047,3 +1047,33 @@ alvo de toque ≈44px; foco visível e navegação por teclado; indicador de
 
 **Gates**: build ✓ · tsc limpo · 49/49 · bateria 373/400=93% · backtest
 643 sinais 64% · H5 75% · H10 81% · plano PASS · simulação 1.500 ops 72%.
+
+
+## Rodada 21 — Auditoria de assertividade + entrada confirmada (2026-12-26)
+
+**Medições da auditoria** (backlog completo em `docs/backlog-melhorias.md`):
+- Motor: **0,18 ms** por análise. Extração: 279 ms (0,4 MP) · 533 ms (2,1 MP) ·
+  **1.142 ms** (3,7 MP) — gargalo real, na thread principal.
+- Temas: **fundo preto puro, vela vazada, tema claro e azul-marinho → 100%** de
+  leitura das velas (45/45). O "gráfico negro" não era o problema.
+- Reduzir o print para 1600px antes de extrair: **1.142 → 447 ms (2,6×)** e para
+  1280px **260 ms (4,4×)**, com **recall 100%** das velas.
+- Calibração da nota (backtest): 55-64 → 72%, 65-74 → 72%, 75-84 → 76%, 85+ → 92%
+  → a faixa 55-74 é **plana** (item 3 do backlog).
+- Regimes fracos: armadilha 80 sinais **0%**, reversão V 10 sinais 0%, lateral 35%.
+
+**ENTRADA CONFIRMADA (implementada)** — entrar no fechamento da vela seguinte em
+vez de na hora, descartando o sinal se a vela fechar contra. Medido em 640 sinais:
+
+| duração | na hora | confirmada | ganho | mantidos |
+|---|---|---|---|---|
+| 30 s | 67,8% | **73,7%** | +5,9 pts | 61,3% |
+| 1 min | 74,8% | **83,7%** | +8,9 pts | 61,3% |
+| 5 min | 81,4% | **91,3%** | +9,9 pts | 61,3% |
+
+Sinais descartados teriam acertado 37,5% / 50,8% / 62,5% — o filtro corta a parte ruim.
+No site: bloco "Entre na vela confirmada" no card do plano (com o ganho medido), linha
+no PIP e texto na estratégia copiada. `ENTRADA_CONFIRMADA` em `src/lib/plano.ts`.
+
+**Gates**: build ✓ · tsc limpo · **51/51** · bateria 305/320=95% · backtest 800
+cenários 516 sinais 65% · H5 77% · H10 83% · plano PASS.
