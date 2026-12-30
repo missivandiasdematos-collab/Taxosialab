@@ -344,6 +344,29 @@ export function VerdictCard({ record, feedbackDone, onFeedback, onDuracao, calib
         ))}
       </div>
 
+      {(r.indiceMedido !== undefined || r.volumeLido) && (
+        <div className="medicao-row">
+          {r.indiceMedido !== undefined && (
+            <span className="medicao-chip medicao-idx" title={r.indiceFonte}>
+              📊 índice medido {r.indiceMedido}/100
+              <small> (fora da amostra: {r.indiceFonte?.match(/acertou ([^%]+%)/)?.[1] ?? "medido"})</small>
+            </span>
+          )}
+          {r.volumeLido && (
+            <span
+              className="medicao-chip"
+              title={
+                r.volumeLido.painel
+                  ? "O volume relativo foi lido nas barras do painel do print — participação real, não estimativa."
+                  : "O print não tem painel de volume legível: a participação não entra na nota."
+              }
+            >
+              {r.volumeLido.painel ? `🔊 volume do painel: ${r.volumeLido.barras} barras` : "🔇 sem painel de volume"}
+            </span>
+          )}
+        </div>
+      )}
+
       {r.motivosSemEntrada.length > 0 && (
         <div className="signal-box">
           <div className="signal-row">

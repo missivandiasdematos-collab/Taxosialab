@@ -1,7 +1,72 @@
 # Backlog de melhorias — Taxosia Lab
 ### Auditoria completa medida em 2026-12-26 (rodada 21)
 
-Cada item abaixo foi **medido**, não estimado. Ordem = maior ganho por menor esforço.
+---
+
+## ✅ RODADA 23 (2026-12-30) — ler o print de verdade, em vez de adivinhar
+
+Três tecnologias gratuitas, todas rodando no navegador (nenhuma API, nenhum servidor).
+
+### 1. Volume relativo lido no painel do print — **FEITO**
+`readVolumePanel` acha a linha de base do painel (pés das barras, tolerância de 2 px de
+ruído), mede a altura de cada coluna (±2 px) e devolve volume relativo por vela.
+
+| teste | resultado |
+|---|---|
+| render com painel (40 velas, pico na 22) | painel **detectado**, pico **no candle certo**, confiança 0,95 |
+| render **sem** painel | `painel:false`, 0 barras — nada inventado |
+| 25 prints reais | painel encontrado em **3** (47, 11 e 78 barras; confiança 0,73–0,98), **0 falsos positivos** |
+
+**Bug real encontrado junto**: a regra de PARTICIPAÇÃO do motor comparava a *largura* das
+velas e nunca podia disparar (`w` nunca era preenchido). Agora usa `vol` do painel
+(`c.vol ?? c.w`). Sem painel, comportamento antigo — não muda nota de quem não tem volume.
+
+### 1b. Leitura do eixo de preço por OCR — **TENTADO E DESCARTADO**
+Moldes gerados de 12×16 px, componentes conexos + casamento por mínimos quadrados
+(R² ≥ 0,9995). Resultado em **0 de 12** escalas sintéticas corretas: a fonte de 5 px é
+anti-aliased, o "4" sai truncado e rótulos têm clarão/gradiente. Como preço errado é
+invenção, o código foi **apagado** (`axis.ts`, `digits.ts`, `make-digits.mjs`).
+Caminho oficial para preço continua sendo o CSV importado.
+
+### 2. Portão "isto é um gráfico de candles?" — **FEITO**
+17 features de imagem (fundo de tela, grade, eixo, uniformidade das colunas, corpo/pavio,
+sombras, bordas verticais, faixas chapadas, tinta) → probabilidade logística.
+
+| teste | resultado |
+|---|---|
+| 8 gráficos sintéticos (4 temas × vazado/cheio) | **8/8 aceitos** |
+| 15 não-gráficos sintéticos (fotos, texto, ruído, livro de ofertas, código) | **15/15 recusados** |
+| 25 imagens reais | gráficos aceitos **7/9** · não-gráficos recusados **8/16** |
+| bateria total `npm run test:vision` | **31/31** |
+
+**Caso do print de macaco**: imagem sem velas → veredito
+*"SEM ENTRADA — não reconheci um gráfico de candles nesta imagem"*, sem plano e sem
+percentual. É a regra "não inventar" virando comportamento testado.
+
+### 3. Probabilidade calibrada — **MEDIDA; só 5 min publicada**
+Logística L2 + temperatura/Platt treinada em **2.533 sinais reais** (EURUSD H1, AAPL D1,
+BTCUSD mensal), teste sempre no **fim de cada série** (fora da amostra).
+
+| duração | base | acerto fora da amostra | Brier | decisão |
+|---|---|---|---|---|
+| 30 s | 43,8% | 56,1% (= maioria 56,2%) | 0,2485 vs 0,2461 | ❌ não publica |
+| 1 min | 49,9% | 50,0% | 0,2584 vs 0,2500 | ❌ não publica |
+| 5 min | 49,9% | **56,5%** | **0,2445 vs 0,2500** | ✅ publica |
+
+Critério travado: **Brier melhor que a base com folga de 0,002**. Acerto não serve —
+com base abaixo de 50%, "nunca acerta" já dá mais acerto que a base (foi exatamente o
+trapaço do 30 s). O que a tela mostra é um **índice de 0 a 100** com a fonte escrita
+("medido em 802 sinais fora da amostra: 56,5% × 50,1% da base"), nunca uma promessa.
+
+### Custo medido
+| etapa | tempo (900×560) |
+|---|---|
+| extração | 287 ms (gráfico) · 437 ms (foto, sem velas) |
+| portão sozinho | 25 ms |
+
+---
+
+Cada item abaixo foiCada item abaixo foi **medido**, não estimado. Ordem = maior ganho por menor esforço.
 Legenda de esforço: 🟢 baixo (1 rodada) · 🟡 médio (2–3 rodadas) · 🔴 alto (projeto)
 
 ---

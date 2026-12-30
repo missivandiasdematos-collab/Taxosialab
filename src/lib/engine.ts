@@ -9,6 +9,8 @@
 
 import { computeIndicators, extractCandles, type Candle, type ChartReading } from "./chart";
 import { planoDeOperacao, type PlanoMedido, type PlanoOperacao } from "./plano";
+import { calibProbability, type CalibModel } from "./calib";
+import { CALIB_MODEL } from "./calibModel";
 
 export type Sinal = "COMPRA" | "VENDA" | "SEM ENTRADA";
 
@@ -108,6 +110,14 @@ export interface JarvisReport {
   estrategiaPorDuracao: Record<DuracaoOp, string>;
   /** plano de execução medido: stop, alvo, R:R e expectativa (null = não operar) */
   plano: PlanoOperacao | null;
+  /** features usadas na probabilidade calibrada (rodada 23) — auditoria/treino */
+  calibFeatures?: number[];
+  /** índice medido (0–100) quando existe modelo validado para a duração */
+  indiceMedido?: number;
+  /** de onde vem o índice: amostra, acerto fora da amostra e base */
+  indiceFonte?: string;
+  /** painel de volume lido no print (participação real) */
+  volumeLido?: { painel: boolean; barras: number };
 }
 
 export const IGNORADOS =
@@ -250,6 +260,18 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
       ? extractCandles(input.image)
       : ({ ok: false, reason: "Sem imagem para analisar.", candles: [], quality: 0 } as ChartReading));
   const ignorados = IGNORADOS;
+
+  /* SEGUNDA OPINIÃO (rodada 23): se a imagem não tem estrutura de gráfico
+     de candles, o motor NÃO opina. Foto de macaco, paisagem, livro de
+     ofertas e editor de código já foram barrados aqui — antes viravam sinal. */
+  if (reading.verify && !reading.verify.isChart) {
+    const report = emptyReport(input, timestamp, 0, IGNORADOS);
+    const porque = reading.verify.motivos[0] ?? "A imagem não tem estrutura de gráfico de candles.";
+    report.motivosSemEntrada.push(porque);
+    report.vereditoFinal = `SEM ENTRADA — não reconheci um gráfico de candles nesta imagem. ${porque} Envie um print do painel de preços (velas) da sua corretora.`;
+    report.ignorados = IGNORADOS;
+    return { report, reading };
+  }
 
   if (!reading.ok || reading.candles.length < 5) {
     const report = emptyReport(input, timestamp, reading.quality, ignorados);
@@ -1318,8 +1340,11 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
      voltando = continuação forte; pullback com volume expandindo =
      distribuição (risco). */
   {
-    const wArr = win.map((c2) => c2.w ?? 0).filter((v2) => v2 > 0);
-    const wLast = lastC.w ?? 0;
+    // participação: VOLUME RELATIVO lido no painel do print (rodada 23) e,
+    // sem painel, a largura da vela (quando medida)
+    const vol = (c2: { vol?: number; w?: number }) => c2.vol ?? c2.w ?? 0;
+    const wArr = win.map((c2) => vol(c2)).filter((v2) => v2 > 0);
+    const wLast = vol(lastC);
     if (wArr.length >= 6 && wLast > 0 && flowDir !== 0 && (atSup || atRes || nearZone || pullbackShallow)) {
       const prev = wArr.slice(-6, -1);
       const wMed = prev.reduce((a2, b2) => a2 + b2, 0) / prev.length;
@@ -1328,10 +1353,10 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
       const contracting = late < early * 0.95;
       if (contracting && wLast >= 1.15 * wMed) {
         nota += 3;
-        aumenta.push("WIN · Participação confirmando o gatilho — largura das velas contraiu no pullback e voltou a expandir na entrada (+3).");
+        aumenta.push("WIN · Participação confirmando o gatilho — volume contraiu no pullback e voltou a expandir na entrada (+3).");
       } else if (late > early * 1.12 && wLast <= 0.92 * wMed) {
         nota -= 4;
-        reduz.push("LOSS · Pullback com participação expandindo (possível distribuição) e gatilho fraco em volume (−4).");
+        reduz.push("LOSS · Pullback com volume expandindo (possível distribuição) e gatilho fraco em volume (−4).");
       }
     }
   }
@@ -1786,7 +1811,31 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
       "5m": porDuracao["5m"].nome,
     },
     plano,
+    volumeLido: reading.volume ? { painel: reading.volume.painel, barras: reading.volume.barras } : undefined,
+    /* features da probabilidade calibrada: volatilidade relativa, qualidade da
+       tendência, impulso e confluência — tudo já medido nesta análise */
+    calibFeatures: [
+      nota / 100,
+      clamp(atrVal / (rangeVal || 1), 0, 1),
+      clamp(Math.abs(slopeMove), 0, 1),
+      clamp(r2, 0, 1),
+      impulseUp ? 1 : impulseDown ? -1 : 0,
+      Math.min(1, hits.length / 6),
+      clamp(reading.quality / 100, 0, 1),
+      clamp(reading.candles.length / 60, 0, 1),
+    ],
   };
+
+  /* ÍNDICE MEDIDO (rodada 23): só existe para a duração que passou no teste
+     fora da amostra (hoje: 5 min). Não é "probabilidade de acerto" — é a
+     posição do sinal na distribuição medida, com a fonte sempre à mostra. */
+  const modelo: CalibModel | undefined = CALIB_MODEL[duracao];
+  if (modelo && report.calibFeatures) {
+    const p = calibProbability(report.calibFeatures, modelo);
+    const idx = Math.round(clamp(((p - modelo.p10) / Math.max(1e-6, modelo.p90 - modelo.p10)) * 100, 1, 99));
+    report.indiceMedido = idx;
+    report.indiceFonte = `medido em ${modelo.n} sinais de candles reais; no teste fora da amostra (${modelo.nTeste} sinais) acertou ${(modelo.acertoTeste * 100).toFixed(1).replace(".", ",")}% contra ${(modelo.base * 100).toFixed(1).replace(".", ",")}% da base`;
+  }
 
   return { report, reading };
 }

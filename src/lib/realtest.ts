@@ -248,7 +248,7 @@ export function parseCandlesCsv(text: string): ParsedCsv {
 
 const clamp = (v: number, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 
-function readingFromWindow(candles: RealCandle[], from: number, to: number): ChartReading {
+export function readingFromWindow(candles: RealCandle[], from: number, to: number): ChartReading {
   const win = candles.slice(from, to);
   let lo = Infinity;
   let hi = -Infinity;

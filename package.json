@@ -13,7 +13,10 @@
     "train:mass": "node scripts/ident.test.mjs train",
     "test:ident": "node scripts/ident.test.mjs 25",
     "test:plano": "node scripts/plano.test.mjs 3000",
-    "test:real": "esbuild scripts/_lib-entry.ts --bundle --format=esm --outfile=/tmp/taxosia-lib.mjs && node scripts/real.test.mjs"
+    "test:real": "esbuild scripts/_lib-entry.ts --bundle --format=esm --outfile=/tmp/taxosia-lib.mjs && node scripts/real.test.mjs",
+    "test:vision": "esbuild scripts/_lib-entry.ts --bundle --format=esm --outfile=/tmp/taxosia-lib.mjs && node scripts/vision.test.mjs",
+    "train:calib": "esbuild scripts/_lib-entry.ts --bundle --format=esm --outfile=/tmp/taxosia-lib.mjs && node scripts/train-calib.mjs",
+    "train:gate": "esbuild scripts/_lib-entry.ts --bundle --format=esm --outfile=/tmp/taxosia-lib.mjs && node scripts/train-gate.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.1.0",
@@ -26,6 +29,7 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",
+    "sharp": "^0.35.6",
     "typescript": "^5.6.3",
     "vite": "^5.4.11"
   }

@@ -1,3 +1,6 @@
+import { verifyChart, type ChartGate } from "./vision";
+import { GATE_MODEL } from "./gateModel";
+
 /* ============================================================
    Extração de candles a partir de pixels do print — v2 robusta.
    Funciona com qualquer tema/cor de corretora: detecta velas pela
@@ -18,6 +21,8 @@ export interface Candle {
   wickDown: number;
   /** largura da vela em px — proxy de participação (volume) */
   w?: number;
+  /** VOLUME RELATIVO medido no painel do print (mediana = 1) — rodada 23 */
+  vol?: number;
 }
 
 export interface ChartReading {
@@ -26,6 +31,10 @@ export interface ChartReading {
   candles: Candle[];
   /** 0–100 — confiança da extração dos candles */
   quality: number;
+  /** segunda opinião: a imagem é mesmo um gráfico de candles? (rodada 23) */
+  verify?: ChartGate;
+  /** painel de volume encontrado no print (rodada 23) */
+  volume?: { painel: boolean; confianca: number; barras: number };
 }
 
 export interface ImageDataLike {
@@ -191,6 +200,13 @@ export function extractCandlesFromImageData(px: ImageDataLike): ChartReading {
   }
 
   const candles = best;
+  const volume = readVolumePanel(px, candles);
+  if (volume.painel) for (let i = 0; i < candles.length; i++) candles[i].vol = volume.rel[i];
+  const verify = verifyChart(
+    px,
+    candles.map((c) => ({ x: c.x, h: c.h, l: c.l, body: Math.abs(c.c - c.o), c: c.c, w: c.w })),
+    GATE_MODEL,
+  );
   if (candles.length < 5) {
     return {
       ok: false,
@@ -201,6 +217,7 @@ export function extractCandlesFromImageData(px: ImageDataLike): ChartReading {
         "Dicas: envie só o painel de preços (sem volume/MACD/RSI embaixo), em tela cheia, formato de candles (não linha) e sem zoom extremo.",
       candles,
       quality: 0,
+      verify,
     };
   }
 
@@ -224,6 +241,7 @@ export function extractCandlesFromImageData(px: ImageDataLike): ChartReading {
     wickUp: norm(cd.h) - norm(Math.max(cd.o, cd.c)),
     wickDown: norm(Math.min(cd.o, cd.c)) - norm(cd.l),
     w: cd.w,
+    vol: cd.vol,
   }));
 
   return {
@@ -231,7 +249,102 @@ export function extractCandlesFromImageData(px: ImageDataLike): ChartReading {
     reason: "",
     candles: normCandles,
     quality: Math.round(clamp(bestQuality, 5, 97)),
+    verify,
+    volume: { painel: volume.painel, confianca: volume.confianca, barras: volume.barras },
   };
+}
+
+/* ------------------------------------------------------------
+   PAINEL DE VOLUME (rodada 23): as barras embaixo do preço dão o
+   volume RELATIVO de cada candle — o motor passa a usar participação
+   real em vez de "largura da vela" (que nunca era medida).
+   Só é aceito quando as barras se apoiam numa base comum e cobrem a
+   maioria das velas; caso contrário, fica desligado (nada é inventado).
+   ------------------------------------------------------------ */
+export function readVolumePanel(
+  px: ImageDataLike,
+  candles: Candle[],
+): { painel: boolean; confianca: number; barras: number; rel: number[] } {
+  const { width: W, height: H, data: d } = px;
+  const nada = { painel: false, confianca: 0, barras: 0, rel: candles.map(() => 1) };
+  if (W < 60 || H < 60 || candles.length < 8) return nada;
+
+  // fundo (cor mais comum na metade inferior)
+  const hist = new Map<number, number>();
+  const y0 = Math.floor(H * 0.45);
+  for (let y = y0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      const key = ((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3);
+      hist.set(key, (hist.get(key) ?? 0) + 1);
+    }
+  }
+  let bgKey = 0;
+  let bestC = -1;
+  for (const [k, c] of hist) {
+    if (c > bestC) {
+      bestC = c;
+      bgKey = k;
+    }
+  }
+  const bgLum = 0.2126 * (((bgKey >> 10) & 31) << 3) + 0.7152 * (((bgKey >> 5) & 31) << 3) + 0.0722 * ((bgKey & 31) << 3);
+  const ink = (x: number, y: number): boolean => {
+    const i = (y * W + x) * 4;
+    const r = d[i];
+    const g = d[i + 1];
+    const b = d[i + 2];
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+    return Math.abs(lum - bgLum) > 22 || (chroma > 40 && Math.abs(lum - bgLum) > 8);
+  };
+
+  // base das barras: linha (na metade inferior) com mais "pés" de barra
+  // (tinta na linha e fundo logo abaixo = fim da barra)
+  let baseY = -1;
+  let bestFeet = 0;
+  for (let y = Math.floor(H * 0.55); y < H - 1; y++) {
+    let feet = 0;
+    for (let x = 2; x < W - 2; x++) if (ink(x, y) && !ink(x, y + 1)) feet++;
+    if (feet > bestFeet) {
+      bestFeet = feet;
+      baseY = y;
+    }
+  }
+  if (baseY < 0 || bestFeet < 6) return nada;
+
+  // altura de cada barra acima da base (máx. 8% da altura para baixo: ruído de rótulo)
+  const alturaDe = (x: number): number => {
+    let top = baseY;
+    let gap = 0;
+    for (let y = baseY - 1; y >= Math.max(0, baseY - Math.floor(H * 0.42)); y--) {
+      if (ink(x, y)) {
+        top = y;
+        gap = 0;
+      } else if (++gap > 2) break; // tolera 2 px de ruído/grade
+    }
+    return Math.max(0, baseY - top);
+  };
+
+  // mapeia cada vela na coluna mais próxima
+  const rel: number[] = [];
+  let achadas = 0;
+  const alturas: number[] = [];
+  for (const c of candles) {
+    const x = Math.round(clamp(c.x, 1, W - 2));
+    let h = 0;
+    for (let dx = -2; dx <= 2; dx++) h = Math.max(h, alturaDe(x + dx));
+    alturas.push(h);
+    if (h >= 2) achadas++;
+  }
+  const validas = alturas.filter((h) => h >= 2).sort((a, b) => a - b);
+  if (validas.length < 6) return nada;
+  const mediana = validas[validas.length >> 1] || 1;
+  for (const h of alturas) rel.push(Math.max(0.1, Math.min(6, h / mediana)));
+  const confianca = achadas / candles.length;
+  // barras têm de cobrir a maioria das velas e ter variação real
+  const variacao = validas[validas.length - 1] / Math.max(validas[0], 1);
+  if (confianca < 0.6 || variacao < 1.6) return { ...nada, confianca };
+  return { painel: true, confianca, barras: achadas, rel };
 }
 
 /* ------------------------------------------------------------
@@ -1038,14 +1151,19 @@ export function extractCandles(img: HTMLImageElement): ChartReading {
     ctx.drawImage(img, 0, 0, W, H);
     const { data } = ctx.getImageData(0, 0, W, H);
     const reading = extractCandlesFromImageData({ width: W, height: H, data });
+    // prefere uma leitura que PASSOU na verificação de gráfico (rodada 23)
+    const bestOk = best?.verify?.isChart ?? false;
+    const thisOk = reading.verify?.isChart ?? false;
     if (
       !best ||
-      reading.candles.length > best.candles.length ||
-      (reading.candles.length === best.candles.length && reading.quality > best.quality)
+      (thisOk && !bestOk) ||
+      (thisOk === bestOk &&
+        (reading.candles.length > best.candles.length ||
+          (reading.candles.length === best.candles.length && reading.quality > best.quality)))
     ) {
       best = reading;
     }
-    if (best.ok && best.candles.length >= 15 && best.quality >= 60) break;
+    if (best.ok && best.verify?.isChart !== false && best.candles.length >= 15 && best.quality >= 60) break;
   }
 
   return (
