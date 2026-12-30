@@ -13,9 +13,14 @@ ruído), mede a altura de cada coluna (±2 px) e devolve volume relativo por vel
 
 | teste | resultado |
 |---|---|
-| render com painel (40 velas, pico na 22) | painel **detectado**, pico **no candle certo**, confiança 0,95 |
+| render com painel, ruído de compressão 0 / 0,2 / 0,35 / 0,6 | painel **detectado nos 4 níveis**, pico **no candle certo**, confiança 0,86–1,00 |
 | render **sem** painel | `painel:false`, 0 barras — nada inventado |
-| 25 prints reais | painel encontrado em **3** (47, 11 e 78 barras; confiança 0,73–0,98), **0 falsos positivos** |
+| 25 prints reais | painel encontrado em **7** (11–132 barras; confiança 0,64–1,00), **0 falsos positivos** (foto de macaco, pizza e paisagem corretamente descartadas) |
+
+Como a leitura ficou robusta: a base do painel não é mais escolhida por "contagem de pés"
+(frágil com ruído) — o código testa bases candidatas e fica com a que explica barras mais
+altas para o maior número de velas; e passou a exigir **fundo entre barras vizinhas**
+(≥20%), o que separa coluna de volume de textura de foto.
 
 **Bug real encontrado junto**: a regra de PARTICIPAÇÃO do motor comparava a *largura* das
 velas e nunca podia disparar (`w` nunca era preenchido). Agora usa `vol` do painel
@@ -53,7 +58,9 @@ BTCUSD mensal), teste sempre no **fim de cada série** (fora da amostra).
 | 1 min | 49,9% | 50,0% | 0,2584 vs 0,2500 | ❌ não publica |
 | 5 min | 49,9% | **56,5%** | **0,2445 vs 0,2500** | ✅ publica |
 
-Critério travado: **Brier melhor que a base com folga de 0,002**. Acerto não serve —
+O que aparece na tela é a **posição do sinal na distribuição medida** (0 = mais fraco,
+100 = mais forte entre os 2.533 sinais de treino), com a fonte escrita ao lado — escala
+por posto, que não satura. Critério travado: **Brier melhor que a base com folga de 0,002**. Acerto não serve —
 com base abaixo de 50%, "nunca acerta" já dá mais acerto que a base (foi exatamente o
 trapaço do 30 s). O que a tela mostra é um **índice de 0 a 100** com a fonte escrita
 ("medido em 802 sinais fora da amostra: 56,5% × 50,1% da base"), nunca uma promessa.

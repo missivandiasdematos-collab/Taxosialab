@@ -45,9 +45,9 @@ export interface CalibModel extends CalibWeights {
   acertoTeste: number;
   /** sinais do teste */
   nTeste: number;
-  /** faixa de probabilidade no treino (para virar índice 0–100) */
-  p10: number;
-  p90: number;
+  /** 11 quantis (0,10,…,100%) da probabilidade no treino — o índice 0–100 é a
+      posição do sinal nessa distribuição (não satura como faixa fixa) */
+  q: number[];
   /** de onde vieram os dados */
   fonte: string;
   /** quando foi treinado */

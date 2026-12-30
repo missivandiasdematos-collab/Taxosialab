@@ -269,10 +269,9 @@ export function readVolumePanel(
   const nada = { painel: false, confianca: 0, barras: 0, rel: candles.map(() => 1) };
   if (W < 60 || H < 60 || candles.length < 8) return nada;
 
-  // fundo (cor mais comum na metade inferior)
+  /* fundo = cor mais comum na metade inferior, quantizada em 5 bits */
   const hist = new Map<number, number>();
-  const y0 = Math.floor(H * 0.45);
-  for (let y = y0; y < H; y++) {
+  for (let y = Math.floor(H * 0.45); y < H; y++) {
     for (let x = 0; x < W; x++) {
       const i = (y * W + x) * 4;
       const key = ((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3);
@@ -288,62 +287,95 @@ export function readVolumePanel(
     }
   }
   const bgLum = 0.2126 * (((bgKey >> 10) & 31) << 3) + 0.7152 * (((bgKey >> 5) & 31) << 3) + 0.0722 * ((bgKey & 31) << 3);
-  const ink = (x: number, y: number): boolean => {
-    const i = (y * W + x) * 4;
-    const r = d[i];
-    const g = d[i + 1];
-    const b = d[i + 2];
-    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-    return Math.abs(lum - bgLum) > 22 || (chroma > 40 && Math.abs(lum - bgLum) > 8);
-  };
 
-  // base das barras: linha (na metade inferior) com mais "pés" de barra
-  // (tinta na linha e fundo logo abaixo = fim da barra)
-  let baseY = -1;
-  let bestFeet = 0;
-  for (let y = Math.floor(H * 0.55); y < H - 1; y++) {
-    let feet = 0;
-    for (let x = 2; x < W - 2; x++) if (ink(x, y) && !ink(x, y + 1)) feet++;
-    if (feet > bestFeet) {
-      bestFeet = feet;
-      baseY = y;
+  /* máscara de tinta UMA vez (antes era recalculada por pixel consultado) */
+  const inkMask = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      const r = d[i];
+      const g = d[i + 1];
+      const b = d[i + 2];
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+      if (Math.abs(lum - bgLum) > 22 || (chroma > 40 && Math.abs(lum - bgLum) > 8)) inkMask[y * W + x] = 1;
     }
   }
-  if (baseY < 0 || bestFeet < 6) return nada;
+  const ink = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < W && y < H && inkMask[y * W + x] === 1;
 
-  // altura de cada barra acima da base (máx. 8% da altura para baixo: ruído de rótulo)
-  const alturaDe = (x: number): number => {
+  /* altura da barra acima de uma base candidata: sobe enquanto houver tinta,
+     tolerando até 3 px de ruído (grade/compressão) */
+  const teto = Math.max(8, Math.floor(H * 0.42));
+  const alturaEm = (x: number, baseY: number): number => {
     let top = baseY;
     let gap = 0;
-    for (let y = baseY - 1; y >= Math.max(0, baseY - Math.floor(H * 0.42)); y--) {
+    for (let y = baseY - 1; y >= Math.max(0, baseY - teto); y--) {
       if (ink(x, y)) {
         top = y;
         gap = 0;
-      } else if (++gap > 2) break; // tolera 2 px de ruído/grade
+      } else if (++gap > 3) break;
     }
     return Math.max(0, baseY - top);
   };
 
-  // mapeia cada vela na coluna mais próxima
-  const rel: number[] = [];
-  let achadas = 0;
-  const alturas: number[] = [];
-  for (const c of candles) {
-    const x = Math.round(clamp(c.x, 1, W - 2));
-    let h = 0;
-    for (let dx = -2; dx <= 2; dx++) h = Math.max(h, alturaDe(x + dx));
-    alturas.push(h);
-    if (h >= 2) achadas++;
+  /* escolhe a base que melhor explica o painel: em vez de contar "pés" (frágil
+     com ruído de compressão), testa bases candidatas e fica com a que dá barras
+     mais altas para o maior número de velas */
+  const xs = candles.map((c) => Math.round(clamp(c.x, 2, W - 3)));
+  let melhorBase = -1;
+  let melhorNota = 0;
+  for (let baseY = Math.floor(H * 0.62); baseY < H - 3; baseY += 2) {
+    let nota = 0;
+    let cobertas = 0;
+    for (const x of xs) {
+      let h = 0;
+      for (let dx = -2; dx <= 2; dx++) {
+        const hh = alturaEm(x + dx, baseY);
+        if (hh > h) h = hh;
+      }
+      if (h >= 2) cobertas++;
+      nota += Math.min(h, 40);
+    }
+    if (cobertas >= Math.ceil(candles.length * 0.6) && nota > melhorNota) {
+      melhorNota = nota;
+      melhorBase = baseY;
+    }
   }
+  if (melhorBase < 0) return nada;
+
+  const alturas = xs.map((x) => {
+    let h = 0;
+    for (let dx = -2; dx <= 2; dx++) {
+      const hh = alturaEm(x + dx, melhorBase);
+      if (hh > h) h = hh;
+    }
+    return h;
+  });
   const validas = alturas.filter((h) => h >= 2).sort((a, b) => a - b);
   if (validas.length < 6) return nada;
   const mediana = validas[validas.length >> 1] || 1;
-  for (const h of alturas) rel.push(Math.max(0.1, Math.min(6, h / mediana)));
+  const rel = alturas.map((h) => Math.max(0.1, Math.min(6, h / mediana)));
+  const achadas = validas.length;
   const confianca = achadas / candles.length;
-  // barras têm de cobrir a maioria das velas e ter variação real
   const variacao = validas[validas.length - 1] / Math.max(validas[0], 1);
+  /* barras precisam cobrir a maioria das velas E variar de verdade —
+     painel chapado (ou grade) não é volume */
   if (confianca < 0.6 || variacao < 1.6) return { ...nada, confianca };
+
+  /* barras de volume são COLUNAS separadas. Em foto/textura a "base" achada
+     costuma ser contínua: exige que exista fundo entre barras vizinhas. */
+  const banda = Math.max(2, Math.round(mediana * 0.8));
+  let separadas = 0;
+  let pares = 0;
+  for (let i = 1; i < xs.length; i++) {
+    const meio = Math.round((xs[i - 1] + xs[i]) / 2);
+    if (meio <= xs[i - 1] || meio >= xs[i]) continue;
+    pares++;
+    let limpo = true;
+    for (let y = melhorBase - banda; y < melhorBase; y++) if (ink(meio, y)) limpo = false, (y = melhorBase);
+    if (limpo) separadas++;
+  }
+  if (pares < 5 || separadas / pares < 0.2) return { ...nada, confianca };
   return { painel: true, confianca, barras: achadas, rel };
 }
 

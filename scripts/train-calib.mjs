@@ -151,8 +151,7 @@ for (const d of DUR) {
   const acerto = pTeste.filter((p, i) => (p >= 0.5) === (yTeste[i] === 1)).length / yTeste.length;
   // escala do ÍNDICE (0–100): posição da probabilidade dentro da distribuição de treino
   const pTreino = treinoB.map((a) => temp.aplicar(m.predict(a.x))).sort((x, y) => x - y);
-  const p10 = pTreino[Math.floor(pTreino.length * 0.1)] ?? 0;
-  const p90 = pTreino[Math.floor(pTreino.length * 0.9)] ?? 1;
+  const q = Array.from({ length: 11 }, (_, i) => pTreino[Math.min(pTreino.length - 1, Math.round((pTreino.length - 1) * (i / 10)))] ?? 0);
   console.log(
     `${d}: treino ${treino.length} · teste ${teste.length} · base ${(base * 100).toFixed(1)}% · acerto ${(acerto * 100).toFixed(1)}% (maioria ${(100 * Math.max(base, 1 - base)).toFixed(1)}%) · Brier ${b.toFixed(4)} vs base ${brierBase.toFixed(4)} ${b < brierBase - 0.002 ? "✅ melhor" : "❌ sem ganho"}`,
   );
@@ -168,7 +167,7 @@ for (const d of DUR) {
       b: temp.a * m.b + temp.c,
       w: m.w.map((v) => v * temp.a),
       mean: m.mean, sd: m.sd,
-      p10, p90,
+      q,
       n: treino.length + teste.length, base, brier: b, acertoTeste: acerto, nTeste: teste.length,
       fonte: "candles reais: EURUSD H1, AAPL D1, BTCUSD mensal (scripts/data)",
       data: new Date().toISOString().slice(0, 10),
@@ -201,8 +200,7 @@ ${Object.entries(modelos)
     brier: ${m.brier.toFixed(6)},
     acertoTeste: ${m.acertoTeste.toFixed(6)},
     nTeste: ${m.nTeste},
-    p10: ${m.p10.toFixed(6)},
-    p90: ${m.p90.toFixed(6)},
+    q: [${m.q.map((v) => v.toFixed(6)).join(", ")}],
     fonte: ${JSON.stringify(m.fonte)},
     data: "${m.data}",
   },`,

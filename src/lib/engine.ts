@@ -1832,7 +1832,18 @@ export function analyzePrint(input: AnalyzeInput): AnalyzeOutput {
   const modelo: CalibModel | undefined = CALIB_MODEL[duracao];
   if (modelo && report.calibFeatures) {
     const p = calibProbability(report.calibFeatures, modelo);
-    const idx = Math.round(clamp(((p - modelo.p10) / Math.max(1e-6, modelo.p90 - modelo.p10)) * 100, 1, 99));
+    const q = modelo.q;
+    let posto = 0;
+    for (let i = 0; i < q.length - 1; i++) {
+      const a = q[i];
+      const b = q[i + 1];
+      if (p >= b) posto = i + 1;
+      else if (p > a) {
+        posto = i + (p - a) / Math.max(1e-9, b - a);
+        break;
+      } else break;
+    }
+    const idx = Math.round(clamp((posto / (q.length - 1)) * 100, 1, 99));
     report.indiceMedido = idx;
     report.indiceFonte = `medido em ${modelo.n} sinais de candles reais; no teste fora da amostra (${modelo.nTeste} sinais) acertou ${(modelo.acertoTeste * 100).toFixed(1).replace(".", ",")}% contra ${(modelo.base * 100).toFixed(1).replace(".", ",")}% da base`;
   }
