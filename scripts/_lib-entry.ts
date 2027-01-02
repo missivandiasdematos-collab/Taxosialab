@@ -5,3 +5,5 @@ export * as simulator from "../src/lib/simulator";
 export * as realtest from "../src/lib/realtest";
 export * as plano from "../src/lib/plano";
 export * as vision from "../src/lib/vision";
+export * as storage from "../src/lib/storage";
+export * as analysis from "../src/lib/analysis";

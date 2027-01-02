@@ -50,7 +50,15 @@ export function RealBacktest({ calib, onCalibrar, onToast }: Props) {
       setParsed(p);
       if (p.erro) onToast(p.erro, "error");
     } catch {
-      setParsed({ candles: [], formato: "—", ignoradas: 0, colunas: "", erro: "Não consegui ler o arquivo." });
+      setParsed({
+        candles: [],
+        formato: "—",
+        ignoradas: 0,
+        colunas: "",
+        timeframeSec: 0,
+        timeframeLabel: "—",
+        erro: "Não consegui ler o arquivo.",
+      });
       onToast("Não consegui ler o arquivo.", "error");
     }
   };
@@ -183,8 +191,23 @@ export function RealBacktest({ calib, onCalibrar, onToast }: Props) {
           {arquivo && parsed && (
             <p className="rp-info">
               <strong>{arquivo}</strong> · {parsed.formato} · {parsed.candles.length} candles
+              {parsed.timeframeLabel !== "—" ? ` · ${parsed.timeframeLabel}` : ""}
               {parsed.ignoradas > 0 ? ` · ${parsed.ignoradas} linha(s) ignorada(s)` : ""}
               {parsed.colunas ? ` · colunas: ${parsed.colunas}` : ""}
+            </p>
+          )}
+
+          {/* timeframe do ARQUIVO ≠ duração da OPERAÇÃO: o horizonte é contado
+              em candles, então num CSV de H1/D1 o "5 min" não são 5 minutos */}
+          {arquivo && parsed && !parsed.erro && parsed.timeframeSec > 90 && (
+            <p className="rp-erro">
+              <TriangleAlert size={13} /> Este CSV é {parsed.timeframeLabel} (1 candle ={" "}
+              {parsed.timeframeSec >= 3600
+                ? `${Math.round(parsed.timeframeSec / 3600)} h`
+                : `${parsed.timeframeSec} s`}
+              ). O horizonte é medido em candles, então aqui o resultado mostra o acerto em{" "}
+              3/5/10 candles — e isso não é 30 s / 1 min / 5 min. Para medir a operação, use
+              um CSV de M1.
             </p>
           )}
 

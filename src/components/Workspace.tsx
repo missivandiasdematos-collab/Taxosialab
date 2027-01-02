@@ -18,6 +18,8 @@ interface WorkspaceProps {
   metricsPreview: { quality: number; confidence: number } | null;
   error: string | null;
   pipelineIndex: number;
+  /** tempo REAL medido de cada etapa concluída (ms), na ordem do pipeline */
+  stepMs?: number[];
   visionActive: boolean;
   videoRef: RefObject<HTMLVideoElement>;
   onFile: (file: File) => void;
@@ -40,6 +42,7 @@ export function Workspace({
   metricsPreview,
   error,
   pipelineIndex,
+  stepMs,
   visionActive,
   videoRef,
   onFile,
@@ -192,7 +195,10 @@ export function Workspace({
                     <span className="step-index">{i < pipelineIndex ? "✓" : i + 1}</span>
                     <span className="step-body">
                       <span className="step-label">{step.label}</span>
-                      <span className="step-hint">{step.hint}</span>
+                      <span className="step-hint">
+                        {step.hint}
+                        {state === "done" && stepMs?.[i] ? ` · ${stepMs[i]} ms` : ""}
+                      </span>
                       <span className="step-bar" />
                     </span>
                   </div>

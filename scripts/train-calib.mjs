@@ -22,8 +22,18 @@ const ARQUIVOS = [
   ["scripts/data/EURUSD_H1_2017.csv", "EURUSD H1"],
   ["scripts/data/AAPL_D1_2015.csv", "AAPL D1"],
   ["scripts/data/BTCUSD_M1_2012.csv", "BTCUSD mensal"],
+  // um CSV extra pode ser passado na linha de comando:
+  //   npm run train:calib -- meus-dados-m1.csv
+  ...process.argv.slice(2).map((caminho) => [caminho, caminho.split("/").pop() ?? caminho]),
 ];
 const DUR = ["30s", "1m", "5m"];
+
+/* O rótulo da amostra é a DURAÇÃO DA OPERAÇÃO, e o horizonte é contado em
+   candles (3/5/10). Isso só mede 30 s / 1 min / 5 min se o candle for de
+   ~1 minuto. Treinar com H1, D1 ou mensal mistura horizontes de horas/dias
+   com o rótulo "5 minutos" — foi o erro da rodada 23, corrigido aqui:
+   arquivo com candle mais grosso que 1 minuto não entra. */
+const MAX_INTERVALO_SEC = 60;
 
 const atrOf = (cs, a, b) => {
   let sum = 0, n = 0;
@@ -49,9 +59,25 @@ const feats = (input, report) =>
   ];
 
 const amostras = [];
+const recusados = [];
 for (const [arquivo, nome] of ARQUIVOS) {
+  if (!fs.existsSync(arquivo)) {
+    recusados.push(`${nome}: arquivo não encontrado`);
+    continue;
+  }
   const parsed = parseCandlesCsv(fs.readFileSync(arquivo, "utf8"));
   const cs = parsed.candles;
+  if (parsed.timeframeSec === 0) {
+    recusados.push(`${nome}: sem coluna de data — não sei o intervalo do candle`);
+    continue;
+  }
+  if (parsed.timeframeSec > MAX_INTERVALO_SEC) {
+    recusados.push(
+      `${nome}: candle de ${parsed.timeframeLabel} — o horizonte de 3/5/10 candles deste arquivo equivale a ` +
+        `${((3 * parsed.timeframeSec) / 60).toFixed(0)}–${((10 * parsed.timeframeSec) / 60).toFixed(0)} min, não a 30 s/1 min/5 min`,
+    );
+    continue;
+  }
   const janela = 40;
   const maxH = HORIZONTE_REAL["5m"];
   let janelas = 0;
@@ -73,7 +99,12 @@ for (const [arquivo, nome] of ARQUIVOS) {
     amostras.push({ x, y, nome, i, corte: Math.floor(cs.length * 0.7) });
     janelas++;
   }
-  console.log(`${nome}: ${janelas} sinais`);
+  const hReal = DUR.map((d) => `${d}≈${Math.round((HORIZONTE_REAL[d] * parsed.timeframeSec) / 60)}min`).join(" · ");
+  console.log(`${nome} (${parsed.timeframeLabel}): ${janelas} sinais · horizonte ${hReal}`);
+}
+if (recusados.length) {
+  console.log("\nArquivos recusados (timeframe incompatível com a duração da operação):");
+  for (const r of recusados) console.log(`  ✗ ${r}`);
 }
 
 const sigmoid = (z) => 1 / (1 + Math.exp(-z));
@@ -175,9 +206,10 @@ for (const d of DUR) {
   }
 }
 
-if (!Object.keys(modelos).length) {
-  console.log("\nNenhum modelo melhorou a taxa base — nada será publicado (honestidade acima de número bonito).");
-  process.exit(0);
+if (amostras.length < 300) {
+  console.log(
+    `\nSó ${amostras.length} sinais utilizáveis (mínimo 300) — não dá para medir nada com honestidade.`,
+  );
 }
 
 const ts = `/* GERADO por scripts/train-calib.mjs — NÃO editar à mão.
@@ -209,4 +241,12 @@ ${Object.entries(modelos)
 };
 `;
 fs.writeFileSync("src/lib/calibModel.ts", ts);
-console.log("\n✅ modelo gravado em src/lib/calibModel.ts");
+if (Object.keys(modelos).length === 0) {
+  console.log(
+    "\nNenhum modelo melhorou a taxa base — CALIB_MODEL gravado VAZIO (honestidade acima de número bonito).",
+  );
+} else {
+  console.log(
+    `\n✅ modelo gravado em src/lib/calibModel.ts (${Object.keys(modelos).join(", ")}) — demais durações ficaram fora`,
+  );
+}

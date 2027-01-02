@@ -34,7 +34,21 @@ export interface ParsedCsv {
   ignoradas: number;
   /** quantidade de colunas reconhecidas */
   colunas: string;
+  /** intervalo entre candles em segundos (0 = sem data no arquivo) */
+  timeframeSec: number;
+  /** rótulo curto do intervalo: M1, M5, H1, D1… (— = não identificado) */
+  timeframeLabel: string;
   erro?: string;
+}
+
+/** rótulo do intervalo a partir dos segundos entre candles */
+export function timeframeLabel(segundos: number): string {
+  if (!segundos || !Number.isFinite(segundos)) return "—";
+  const s = Math.round(segundos);
+  if (s % 86400 === 0) return s === 86400 ? "D1" : `D${s / 86400}`;
+  if (s % 3600 === 0) return s === 3600 ? "H1" : `H${s / 3600}`;
+  if (s % 60 === 0) return s === 60 ? "M1" : `M${s / 60}`;
+  return `${s}s`;
 }
 
 const semAcento = (s: string) =>
@@ -83,10 +97,31 @@ function parseTime(raw: string, extra?: string): number {
   return Number.isFinite(t) ? t : NaN;
 }
 
+/** mediana do intervalo entre candles, em segundos (0 se não houver tempo) */
+export function medianaIntervalo(candles: RealCandle[]): number {
+  if (candles.length < 10) return 0;
+  const diffs: number[] = [];
+  for (let i = 1; i < candles.length; i++) {
+    const d = (candles[i].t - candles[i - 1].t) / 1000;
+    if (Number.isFinite(d) && d > 0) diffs.push(d);
+  }
+  if (diffs.length < 5) return 0;
+  diffs.sort((a, b) => a - b);
+  return Math.round(diffs[diffs.length >> 1]);
+}
+
 export function parseCandlesCsv(text: string): ParsedCsv {
   const linhas = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
   if (linhas.length < 3) {
-    return { candles: [], formato: "—", ignoradas: 0, colunas: "", erro: "Arquivo vazio ou curto demais." };
+    return {
+      candles: [],
+      formato: "—",
+      ignoradas: 0,
+      colunas: "",
+      timeframeSec: 0,
+      timeframeLabel: "—",
+      erro: "Arquivo vazio ou curto demais.",
+    };
   }
 
   // delimitador mais provável
@@ -182,6 +217,8 @@ export function parseCandlesCsv(text: string): ParsedCsv {
         formato: delimNome,
         ignoradas: 0,
         colunas: "",
+        timeframeSec: 0,
+        timeframeLabel: "—",
         erro: `Não reconheci as colunas (${cols} encontradas). O CSV precisa de data/hora + Open, High, Low, Close.`,
       };
     }
@@ -230,15 +267,22 @@ export function parseCandlesCsv(text: string): ParsedCsv {
       formato: `${delimNome}${temCabecalho ? " · com cabeçalho" : " · sem cabeçalho"}`,
       ignoradas,
       colunas: nomes.join(" · "),
+      timeframeSec: 0,
+      timeframeLabel: "—",
       erro: `Só ${dedup.length} candles válidos — preciso de pelo menos 60 para medir de verdade.`,
     };
   }
 
+  /* intervalo real do arquivo (mediana das diferenças de tempo) — é o que
+     diz se este CSV mede 30s/1m/5m ou, por exemplo, dias. */
+  const tfSec = medianaIntervalo(dedup);
   return {
     candles: dedup,
     formato: `${delimNome}${temCabecalho ? " · com cabeçalho" : " · sem cabeçalho"}${decimalComma ? " · decimal com vírgula" : ""}`,
     ignoradas,
     colunas: nomes.join(" · "),
+    timeframeSec: tfSec,
+    timeframeLabel: timeframeLabel(tfSec),
   };
 }
 

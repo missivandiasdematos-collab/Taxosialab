@@ -16,7 +16,8 @@
     "test:real": "esbuild scripts/_lib-entry.ts --bundle --format=esm --outfile=/tmp/taxosia-lib.mjs && node scripts/real.test.mjs",
     "test:vision": "esbuild scripts/_lib-entry.ts --bundle --format=esm --outfile=/tmp/taxosia-lib.mjs && node scripts/vision.test.mjs",
     "train:calib": "esbuild scripts/_lib-entry.ts --bundle --format=esm --outfile=/tmp/taxosia-lib.mjs && node scripts/train-calib.mjs",
-    "train:gate": "esbuild scripts/_lib-entry.ts --bundle --format=esm --outfile=/tmp/taxosia-lib.mjs && node scripts/train-gate.mjs"
+    "train:gate": "esbuild scripts/_lib-entry.ts --bundle --format=esm --outfile=/tmp/taxosia-lib.mjs && node scripts/train-gate.mjs",
+    "test:state": "esbuild scripts/_lib-entry.ts --bundle --format=esm --outfile=/tmp/taxosia-lib.mjs && node scripts/state.test.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.1.0",

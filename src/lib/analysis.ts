@@ -47,14 +47,19 @@ export interface AnalysisRecord {
   thumbnail: string;
 }
 
-export const PIPELINE_STEPS: { label: string; hint: string }[] = [
-  { label: "Validando imagem", hint: "tipo, peso e integridade" },
-  { label: "Identificando gráfico", hint: "estrutura e proporção" },
-  { label: "Detectando timeframe", hint: "eixos e granularidade" },
-  { label: "Reconhecendo padrões", hint: "candles e movimentação" },
-  { label: "Mapeando suportes", hint: "zonas de interesse" },
-  { label: "Calculando confluências", hint: "consolidando evidências" },
-  { label: "Gerando decisão", hint: "pré-validação final" },
+/* Etapas da análise — cada uma corresponde a uma operação REAL do fluxo
+   (rodada 24). Antes havia 7 etapas animadas por temporizador, incluindo
+   "Detectando timeframe" (o site nunca leu timeframe de print) e a análise
+   de verdade só começava depois da última. Agora a ordem é a ordem em que
+   o trabalho acontece, e quem manda no progresso é o trabalho. */
+export type PipelineEtapa = "carregar" | "extrair" | "conferir" | "analisar" | "registrar";
+
+export const PIPELINE_STEPS: { id: PipelineEtapa; label: string; hint: string }[] = [
+  { id: "carregar", label: "Carregando o print", hint: "decodificando a imagem enviada" },
+  { id: "extrair", label: "Lendo velas do gráfico", hint: "pixels → corpos, pavios e volume" },
+  { id: "conferir", label: "Conferindo se é um gráfico", hint: "portão de visão: recusa foto e tabela" },
+  { id: "analisar", label: "Analisando estrutura, fluxo e plano", hint: "nota, confluências, stop e alvo" },
+  { id: "registrar", label: "Fechando o veredito", hint: "registro, histórico e aviso" },
 ];
 
 const clamp = (v: number, min = 0, max = 100) => Math.max(min, Math.min(max, v));

@@ -1,4 +1,37 @@
 # Backlog de melhorias — Taxosia Lab
+
+## ✅ RODADA 24 (auditoria técnica) — erros encontrados e corrigidos
+
+Nenhuma regra nova, nenhum filtro novo, nenhuma mudança de estratégia. Só defeito real.
+
+| # | problema real (medido) | correção |
+|---|---|---|
+| 1 | **Pipeline visual mentia**: 7 etapas animadas por `setTimeout(360ms)` e o trabalho só começava **depois** da última → 7×360 = **2.520 ms** de espera artificial antes de carregar a imagem | etapas agora **são** as operações: carregar → extrair → conferir (portão) → analisar (motor) → registrar. O progresso só avança quando a etapa termina, e cada etapa mostra o **tempo real medido** |
+| 2 | Etapa "Detectando timeframe" **não existia no código** (o site nunca leu timeframe de print) | etapa removida; a lista tem 5 etapas, todas executadas de verdade |
+| 3 | Análise **bloqueava a interface** sem pintar nada antes | entre etapas o app cede um quadro (`requestAnimationFrame`, com timeout de 60 ms para aba oculta não travar) |
+| 4 | `localStorage` **sem proteção**: navegador bloqueado (Safari privado/iframe) lançava exceção no boot e derrubava a tela; cota cheia lançava dentro do `useEffect` | `src/lib/storage.ts`: leitura/gravação que nunca lançam, espelho em memória, JSON validado item a item e gravação em degraus (tira miniatura → corta antigos → memória) |
+| 5 | Histórico e diário salvos **sem validação**: um registro corrompido podia quebrar a renderização | validadores (`pareceRegistroHistorico`, `pareceEntradaDiario`, `pareceRegra`) descartam só o item inválido — o resto dos dados antigos continua valendo (sem migração) |
+| 6 | Marcar WIN/LOSS na tela e no PIP gerava **duas entradas** para o mesmo resultado (ids diferentes) | id único `j-<registro>` nos dois caminhos; `feedbackDone` agora é derivado do diário salvo (antes, depois do F5, o mesmo sinal podia ser marcado de novo) |
+| 7 | **Calibração da rodada 23 estava medida errado**: o horizonte é contado em candles (3/5/10), mas o treino usava **H1, D1 e mensal** — "5 min" era, na prática, 5 horas / 5 dias / 5 meses | `train-calib` recusa arquivo com candle > 1 min (imprime o motivo), aceita CSV próprio (`npm run train:calib -- arquivo.csv`) e grava `CALIB_MODEL` **vazio** quando nada passa. O índice saiu da tela: os 56,5% de "5 min" não eram de 5 minutos |
+| 8 | Backtest real aceitava CSV de qualquer timeframe **sem avisar** que 3/5/10 candles ≠ 30 s/1 min/5 min | `parseCandlesCsv` detecta o intervalo (M1/H1/D1) e a tela avisa quando o arquivo é mais grosso que a operação |
+| 9 | Relógio de 1 s no `App` re-renderizava **a árvore inteira** (veredito, histórico, diário) 60× por minuto | relógio passou para dentro do `Sidebar`; o `App` só re-renderiza quando algo muda |
+| 10 | PIP redesenhava a janela flutuante **a cada render** (inclusive a cada segundo) | efeito com dependências reais + comparação só do que o painel mostra |
+
+### Ganho medido (não estimado)
+| item | antes | depois |
+|---|---|---|
+| espera antes da análise começar | 2.520 ms de timers | **0 ms** |
+| trabalho real por análise (900×560) | 352 ms extração + 4 ms motor | igual (não mexi no que funciona) |
+| tempo total até o veredito | ~2.900 ms | **~356 ms** (≈8× mais rápido) |
+| re-render do app por minuto | 60 (relógio) | 0 fora de mudanças reais |
+
+### O que NÃO foi mudado (de propósito)
+- pesos, notas, clareza, plano, regras de COMPRA/VENDA/AGUARDE e limite de confiança;
+- constantes medidas (`HORIZONTE_REAL`, `PLANO_MEDIDO`, `ENTRADA_CONFIRMADA`, acertos por duração);
+- identidade visual e navegação (só acrescentei o tempo real de cada etapa e o aviso de timeframe).
+
+---
+
 ### Auditoria completa medida em 2026-12-26 (rodada 21)
 
 ---
@@ -48,7 +81,12 @@ sombras, bordas verticais, faixas chapadas, tinta) → probabilidade logística.
 *"SEM ENTRADA — não reconheci um gráfico de candles nesta imagem"*, sem plano e sem
 percentual. É a regra "não inventar" virando comportamento testado.
 
-### 3. Probabilidade calibrada — **MEDIDA; só 5 min publicada**
+### 3. Probabilidade calibrada — **MEDIDA; só 5 min publicada** ⚠️ revertido na rodada 24
+
+> **Correção da rodada 24:** este treino usou arquivos H1/D1/mensal com horizonte
+> contado em candles — o rótulo "5 min" media 5 horas/5 dias. A rodada 24 recusa
+> timeframe incompatível e gravou o modelo **vazio**: o índice sai da tela até
+> existir CSV de M1. Números abaixo ficam como registro do que foi medido.
 Logística L2 + temperatura/Platt treinada em **2.533 sinais reais** (EURUSD H1, AAPL D1,
 BTCUSD mensal), teste sempre no **fim de cada série** (fora da amostra).
 

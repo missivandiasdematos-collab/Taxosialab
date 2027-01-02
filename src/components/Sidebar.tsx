@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Activity, Bitcoin, Clock3, Lightbulb, Timer } from "lucide-react";
 import type { Asset } from "../lib/analysis";
 import { ASSETS } from "../lib/analysis";
@@ -24,7 +25,6 @@ interface SidebarProps {
   setTimeZone: (tz: string) => void;
   use24h: boolean;
   setUse24h: (v: boolean) => void;
-  now: Date;
 }
 
 export function Sidebar({
@@ -34,8 +34,15 @@ export function Sidebar({
   setTimeZone,
   use24h,
   setUse24h,
-  now,
 }: SidebarProps) {
+  /* o relógio vive aqui (antes o estado subia para o App e re-renderizava a
+     árvore inteira a cada segundo — inclusive o veredito e o histórico) */
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
   return (
     <aside className="sidebar">
       <section className="side-card clock-card">

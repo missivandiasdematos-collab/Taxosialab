@@ -15,17 +15,30 @@ import {
   analyzePrint,
   DURACOES,
   type DuracaoOp,
+  type JarvisReport,
   type JournalEntry,
   type LearningRule,
   type Sinal,
 } from "./lib/engine";
 import { profilesFromJournal } from "./lib/simulator";
+import { extractCandles, type ChartReading } from "./lib/chart";
+import {
+  apagarChave,
+  armazenamentoDisponivel,
+  ehArray,
+  gravarComFaxina,
+  gravarTexto,
+  lerJson,
+  lerTexto,
+  pareceEntradaDiario,
+  pareceRegra,
+  pareceRegistroHistorico,
+} from "./lib/storage";
 import { mergeAutoRules } from "./lib/learning";
 import { formatClock } from "./lib/time";
 import { speak } from "./lib/speech";
 import {
   ASSETS,
-  PIPELINE_STEPS,
   inspectImage,
   makeRecord,
   validateFile,
@@ -51,29 +64,29 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 
 const HISTORY_KEY = "taxosia:history";
 
+const LIMITE_HISTORICO = 12;
+
 function loadHistory(): AnalysisRecord[] {
-  try {
-    const raw = localStorage.getItem(HISTORY_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as AnalysisRecord[];
-    return Array.isArray(parsed) ? parsed.slice(0, 12) : [];
-  } catch {
-    return [];
-  }
+  const bruto = lerJson<AnalysisRecord[]>(HISTORY_KEY, ehArray, []);
+  // cada item é validado: registro antigo/quebrado não pode derrubar a tela
+  return bruto.filter(pareceRegistroHistorico).slice(0, LIMITE_HISTORICO) as AnalysisRecord[];
 }
 
 export function App() {
-  const [now, setNow] = useState(() => new Date());
   const [activeAssetId, setActiveAssetId] = useState("general");
   const [timeZone, setTimeZone] = useState(
-    () => localStorage.getItem("taxosia:tz") ?? "America/Sao_Paulo",
+    () => lerTexto("taxosia:tz") ?? "America/Sao_Paulo",
   );
-  const [use24h, setUse24h] = useState(() => localStorage.getItem("taxosia:24h") !== "false");
-  const [neonFx, setNeonFx] = useState(() => localStorage.getItem("taxosia:fx") !== "false");
+  const [use24h, setUse24h] = useState(() => lerTexto("taxosia:24h") !== "false");
+  const [neonFx, setNeonFx] = useState(() => lerTexto("taxosia:fx") !== "false");
   /* calibração medida em dados REAIS do usuário (backtest de CSV) */
   const [calibReal, setCalibReal] = useState<CalibracaoReal | null>(() => {
     try {
-      const c = JSON.parse(localStorage.getItem("taxosia:calib") ?? "null") as CalibracaoReal | null;
+      const c = lerJson<CalibracaoReal | null>(
+        "taxosia:calib",
+        (v): v is CalibracaoReal | null => v === null || typeof v === "object",
+        null,
+      );
       // só aceita calibração completa — lixo no localStorage não pode virar acerto 0%
       const ok =
         c &&
@@ -101,7 +114,7 @@ export function App() {
     }
   });
   /* fundo vórtice animado (imagem do usuário) — liga/desliga nas Configurações */
-  const [vortexBg, setVortexBg] = useState(() => localStorage.getItem("taxosia:vortex") !== "false");
+  const [vortexBg, setVortexBg] = useState(() => lerTexto("taxosia:vortex") !== "false");
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -110,6 +123,8 @@ export function App() {
   const [imageData, setImageData] = useState<ImageData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pipelineIndex, setPipelineIndex] = useState(0);
+  /* tempo REAL (ms) de cada etapa concluída — mostrado no painel de etapas */
+  const [pipelineMs, setPipelineMs] = useState<number[]>([]);
   const [result, setResult] = useState<AnalysisRecord | null>(null);
   const [history, setHistory] = useState<AnalysisRecord[]>(loadHistory);
 
@@ -117,32 +132,41 @@ export function App() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<number | null>(null);
+  /* cada análise recebe um número; resultado antigo que chega atrasado é ignorado */
+  const execucaoRef = useRef(0);
 
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
   const [splashGone, setSplashGone] = useState(false);
   const pipRef = useRef<{ win: Window; root: Root } | null>(null);
 
-  const [rules, setRules] = useState<LearningRule[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem("taxosia:rules") ?? "[]") as LearningRule[];
-    } catch {
-      return [];
+  /* diário e regras: lidos com validação item a item (formato antigo
+     continua valendo; só o que é impossível desenhar fica de fora) */
+  const [journal, setJournal] = useState<JournalEntry[]>(() =>
+    lerJson<JournalEntry[]>("taxosia:journal", ehArray, [])
+      .filter(pareceEntradaDiario)
+      .slice(0, 60) as JournalEntry[],
+  );
+  const [rules, setRules] = useState<LearningRule[]>(() =>
+    lerJson<LearningRule[]>("taxosia:rules", ehArray, [])
+      .filter(pareceRegra)
+      .slice(0, 80) as LearningRule[],
+  );
+  /* marcações já feitas — derivadas do diário salvo (antes vivia só na
+     memória: depois de recarregar, o mesmo sinal podia ser marcado de novo
+     e gerar duas entradas para o mesmo resultado) */
+  const [feedbackDone, setFeedbackDone] = useState<Record<string, boolean>>(() => {
+    const feito: Record<string, boolean> = {};
+    for (const e of lerJson<JournalEntry[]>("taxosia:journal", ehArray, [])) {
+      if (typeof e?.id === "string") feito[e.id.replace(/^j-/, "")] = true;
     }
+    return feito;
   });
-  const [journal, setJournal] = useState<JournalEntry[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem("taxosia:journal") ?? "[]") as JournalEntry[];
-    } catch {
-      return [];
-    }
-  });
-  const [feedbackDone, setFeedbackDone] = useState<Record<string, boolean>>({});
-  const [speechMuted, setSpeechMuted] = useState(() => localStorage.getItem("taxosia:speech") === "off");
+  const [speechMuted, setSpeechMuted] = useState(() => lerTexto("taxosia:speech") === "off");
   /* duração da OPERAÇÃO (30s/1m/5m): onde o preço estará ao fim dela.
      NÃO é o tempo gráfico! Fica no PIP (Painel PIT) e alimenta o motor. */
   const [duracao, setDuracao] = useState<DuracaoOp>(() => {
-    const v = localStorage.getItem("taxosia:duracao");
+    const v = lerTexto("taxosia:duracao");
     return v === "30s" || v === "5m" ? v : "1m";
   });
   const imageDataRef = useRef<ImageData | null>(null);
@@ -155,12 +179,6 @@ export function App() {
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 5200);
-  }, []);
-
-  /* clock */
-  useEffect(() => {
-    const interval = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(interval);
   }, []);
 
   /* splash */
@@ -181,26 +199,50 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  /* persistence */
-  useEffect(() => localStorage.setItem("taxosia:tz", timeZone), [timeZone]);
-  useEffect(() => localStorage.setItem("taxosia:24h", String(use24h)), [use24h]);
-  useEffect(() => localStorage.setItem("taxosia:fx", String(neonFx)), [neonFx]);
-  useEffect(() => localStorage.setItem("taxosia:vortex", String(vortexBg)), [vortexBg]);
+  /* persistence — gravação que não derruba a tela quando o navegador
+     bloqueia o localStorage ou estoura a cota */
+  useEffect(() => void gravarTexto("taxosia:tz", timeZone), [timeZone]);
+  useEffect(() => void gravarTexto("taxosia:24h", String(use24h)), [use24h]);
+  useEffect(() => void gravarTexto("taxosia:fx", String(neonFx)), [neonFx]);
+  useEffect(() => void gravarTexto("taxosia:vortex", String(vortexBg)), [vortexBg]);
   useEffect(() => {
-    if (calibReal) localStorage.setItem("taxosia:calib", JSON.stringify(calibReal));
-    else localStorage.removeItem("taxosia:calib");
+    if (calibReal) gravarTexto("taxosia:calib", JSON.stringify(calibReal));
+    else apagarChave("taxosia:calib");
   }, [calibReal]);
-  useEffect(() => localStorage.setItem("taxosia:rules", JSON.stringify(rules)), [rules]);
-  useEffect(() => localStorage.setItem("taxosia:journal", JSON.stringify(journal.slice(0, 60))), [journal]);
-  useEffect(() => localStorage.setItem("taxosia:speech", speechMuted ? "off" : "on"), [speechMuted]);
-  useEffect(() => localStorage.setItem("taxosia:duracao", duracao), [duracao]);
+  useEffect(() => void gravarTexto("taxosia:rules", JSON.stringify(rules)), [rules]);
+  useEffect(
+    () => void gravarTexto("taxosia:journal", JSON.stringify(journal.slice(0, 60))),
+    [journal],
+  );
+  useEffect(() => void gravarTexto("taxosia:speech", speechMuted ? "off" : "on"), [speechMuted]);
+  useEffect(() => void gravarTexto("taxosia:duracao", duracao), [duracao]);
+  /* histórico: se a cota estourar, o degrau seguinte tira as miniaturas e
+     depois corta os registros mais antigos — nunca perde o registro novo */
   useEffect(() => {
-    try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 12)));
-    } catch {
-      /* storage cheio — histórico segue apenas em memória */
-    }
+    gravarComFaxina(
+      HISTORY_KEY,
+      history.slice(0, LIMITE_HISTORICO),
+      (atual, tentativa) => {
+        // tentativa é quantas vezes JÁ falhou: 1ª falha → tira miniaturas,
+        // depois corta os registros mais antigos (o novo nunca é o cortado)
+        if (tentativa === 1) return atual.map((r) => ({ ...r, thumbnail: "" }));
+        if (tentativa === 2) return atual.slice(0, 6).map((r) => ({ ...r, thumbnail: "" }));
+        if (tentativa === 3) return atual.slice(0, 3).map((r) => ({ ...r, thumbnail: "" }));
+        return null;
+      },
+      (v) => JSON.stringify(v),
+    );
   }, [history]);
+
+  /* navegador sem armazenamento: avisa uma vez (dados não sobrevivem ao F5) */
+  useEffect(() => {
+    if (!armazenamentoDisponivel()) {
+      pushToast(
+        "Este navegador bloqueou o armazenamento local — histórico e diário valem só nesta sessão.",
+        "info",
+      );
+    }
+  }, [pushToast]);
 
   /* vision cleanup */
   useEffect(
@@ -463,34 +505,93 @@ export function App() {
     }
   }, [pushToast, renderPipContent]);
 
-  /* mantém o conteúdo do PIP em sincronia com o estado do app */
+  /* mantém o conteúdo do PIP em sincronia com o estado do app — só quando
+     algo que o painel mostra muda (o relógio de 1 s não mexe no PIP) */
   useEffect(() => {
     renderPipContent();
-  });
+  }, [renderPipContent, stage, result, imageData, activeAsset, duracao, journal, speechMuted]);
 
+  /* Análise em etapas REAIS (rodada 24).
+     Antes: sete etapas animadas por setTimeout e, só depois da última,
+     a imagem era carregada e analyzePrint() rodava — a barra mentia.
+     Agora cada etapa É a operação que ela descreve, e o progresso só
+     avança quando o trabalho daquela etapa terminou. O tempo de cada
+     etapa é medido (não estimado) e aparece no painel de etapas. */
   const performAnalysis = useCallback(
-    (data: ImageData) => {
+    async (data: ImageData) => {
+      const execucao = ++execucaoRef.current;
+      const viva = () => execucaoRef.current === execucao;
       setStage("analyzing");
       setPipelineIndex(0);
-      let step = 0;
-      const tick = () => {
-        step += 1;
-        if (step < PIPELINE_STEPS.length) {
-          setPipelineIndex(step);
-          timerRef.current = window.setTimeout(tick, 360);
-        } else {
-          void (async () => {
-            const horario = formatClock(new Date(), timeZone, use24h);
+      setPipelineMs([]);
 
-            // base local (contexto auxiliar — qualidade não pesa mais como portão)
-            let report = null;
-            let img: HTMLImageElement | null = null;
+      const tempos: number[] = [];
+      /* deixa o navegador pintar a etapa antes do trabalho pesado. Em aba
+         oculta o requestAnimationFrame não dispara; o timeout garante que a
+         análise nunca fica travada esperando um quadro. */
+      const proximoQuadro = () =>
+        new Promise<void>((resolve) => {
+          let feito = false;
+          const concluir = () => {
+            if (feito) return;
+            feito = true;
+            resolve();
+          };
+          requestAnimationFrame(concluir);
+          window.setTimeout(concluir, 60);
+        });
+      const marcar = async (indice: number) => {
+        if (!viva()) return false;
+        setPipelineIndex(indice);
+        await proximoQuadro();
+        return viva();
+      };
+      const cronometrar = (inicio: number, indice: number) => {
+        tempos[indice] = Math.max(0, Math.round(performance.now() - inicio));
+        setPipelineMs([...tempos]);
+      };
+
+      // ---- 1. carregar o print -------------------------------------------------
+      let t = performance.now();
+      let img: HTMLImageElement | null = null;
+      let erroCarregar = "";
+      try {
+        img = await loadImage(data.url);
+      } catch (e) {
+        erroCarregar = e instanceof Error ? e.message : "Falha ao carregar a imagem.";
+      }
+      cronometrar(t, 0);
+      if (!viva()) return;
+
+      // ---- 2. extrair velas ----------------------------------------------------
+      if (await marcar(1)) {
+        t = performance.now();
+        let reading: ChartReading | null = null;
+        if (img) {
+          try {
+            reading = extractCandles(img);
+          } catch {
+            reading = null;
+          }
+        }
+        cronometrar(t, 1);
+
+        // ---- 3. portão de visão (resultado já vem da extração) ----------------
+        if (await marcar(2)) {
+          t = performance.now();
+          const barrado = reading?.verify ? !reading.verify.isChart : false;
+          cronometrar(t, 2);
+
+          // ---- 4. motor: estrutura, fluxo, plano -------------------------------
+          if (await marcar(3)) {
+            t = performance.now();
+            let report: JarvisReport | null = null;
             try {
-              img = await loadImage(data.url);
               const out = analyzePrint({
-                image: img,
+                reading: reading ?? undefined,
+                image: reading ? undefined : img ?? undefined,
                 assetName: activeAsset.name,
-                horario,
+                horario: formatClock(new Date(), timeZone, use24h),
                 imageQuality: data.metrics.quality,
                 rules,
                 duracao,
@@ -499,39 +600,57 @@ export function App() {
                 planoReal: calibReal?.plano,
               });
               report = out.report;
-            } catch {
+            } catch (e) {
               report = null;
+              pushToast(
+                `A análise falhou: ${e instanceof Error ? e.message : "erro inesperado"}.`,
+                "error",
+              );
             }
+            cronometrar(t, 3);
 
-            const record = makeRecord({
-              asset: activeAsset,
-              fileName: data.name,
-              metrics: data.metrics,
-              thumbnail: data.thumbnail,
-              report,
-            });
-            setResult(record);
-            setStage("done");
-            setHistory((prev) => [record, ...prev].slice(0, 12));
+            // ---- 5. registro, histórico e aviso ---------------------------------
+            if (await marcar(4)) {
+              t = performance.now();
+              const record = makeRecord({
+                asset: activeAsset,
+                fileName: data.name,
+                metrics: data.metrics,
+                thumbnail: data.thumbnail,
+                report,
+              });
+              setResult(record);
+              setStage("done");
+              setHistory((prev) => [record, ...prev].slice(0, LIMITE_HISTORICO));
 
-            const geral: Sinal = report?.sinal ?? "SEM ENTRADA";
-            pushToast(
-              geral === "SEM ENTRADA"
-                ? "Análise local: SEM ENTRADA — confira os motivos."
-                : `Sinal: ${geral} · nota ${report?.nota ?? 0}/100.`,
-              geral === "SEM ENTRADA" ? "info" : "success",
-            );
-
-            // anuncia o sinal (modo PIP — sem precisar abrir o site)
-            const fmt = (s: Sinal | string | null | undefined) =>
-              s === "COMPRA" ? "compra" : s === "VENDA" ? "venda" : "sem entrada";
-            if (report) {
-              speak(`Análise concluída. Sinal: ${fmt(report.sinal)}. Nota ${report.nota} de 100.`, speechMuted);
+              if (!report) {
+                pushToast(
+                  erroCarregar ||
+                    (barrado
+                      ? "SEM ENTRADA — a imagem não é um gráfico de candles."
+                      : "Análise local: não foi possível ler o gráfico — confira a imagem."),
+                  "info",
+                );
+              } else {
+                const geral: Sinal = report.sinal;
+                pushToast(
+                  geral === "SEM ENTRADA"
+                    ? "Análise local: SEM ENTRADA — confira os motivos."
+                    : `Sinal: ${geral} · nota ${report.nota}/100.`,
+                  geral === "SEM ENTRADA" ? "info" : "success",
+                );
+                const fmt = (v: Sinal | string | null | undefined) =>
+                  v === "COMPRA" ? "compra" : v === "VENDA" ? "venda" : "sem entrada";
+                speak(
+                  `Análise concluída. Sinal: ${fmt(report.sinal)}. Nota ${report.nota} de 100.`,
+                  speechMuted,
+                );
+              }
+              cronometrar(t, 4);
             }
-          })();
+          }
         }
-      };
-      timerRef.current = window.setTimeout(tick, 360);
+      }
     },
     [activeAsset, timeZone, use24h, rules, pushToast, speechMuted, duracao, journal, calibReal],
   );
@@ -584,7 +703,9 @@ export function App() {
         ? { ...f.rule, id: `r-${Date.now().toString(36)}`, createdAt: Date.now() }
         : undefined;
       const entry: JournalEntry = {
-        id: `j-${Date.now().toString(36)}`,
+        /* id derivado do registro: marcar na tela e no PIP grava a MESMA
+           entrada (antes viravam duas linhas com desfechos diferentes) */
+        id: `j-${result.id}`,
         timestamp: Date.now(),
         assetName: result.assetName,
         sinal: result.report?.sinal ?? "SEM ENTRADA",
@@ -595,7 +716,7 @@ export function App() {
         gatilhos: result.report?.gatilhos ?? [],
         duracao: result.report?.duracao ?? duracao,
       };
-      const nextJournal = [entry, ...journal].slice(0, 60);
+      const nextJournal = [entry, ...journal.filter((e) => e.id !== entry.id)].slice(0, 60);
       setJournal(nextJournal);
       setRules((prev) => mergeAutoRules(rule ? [rule, ...prev] : prev, nextJournal));
       setFeedbackDone((prev) => ({ ...prev, [result.id]: true }));
@@ -678,7 +799,6 @@ export function App() {
             setTimeZone={setTimeZone}
             use24h={use24h}
             setUse24h={setUse24h}
-            now={now}
           />
 
           <HistoryPanel items={history} timeZone={timeZone} onClear={clearHistory} onSelect={showRecord} />
@@ -747,6 +867,7 @@ export function App() {
           }
           error={error}
           pipelineIndex={pipelineIndex}
+          stepMs={pipelineMs}
           visionActive={visionActive}
           videoRef={videoRef}
           onFile={handleFile}
